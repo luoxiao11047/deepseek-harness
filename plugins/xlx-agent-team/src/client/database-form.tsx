@@ -32,7 +32,9 @@ const newConnection: MemberDatabase = {
  */
 export const DatabaseEditor = ({ value, peers, disabled, accept, close, t, member, loadCatalog }: Props) => {
   const [draft, setDraft] = useState(value ?? newConnection)
-  const [tables, setTables] = useState(() => draft.tables.map(name => ({ name, columns: draft.columns[name] ?? [] })))
+  const [tables, setTables] = useState(() => draft.tables.map(name => ({
+    name, columns: draft.columns[name] ?? [], storeColumn: draft.storeColumns?.[name] ?? '',
+  })))
   const saved = member.capabilities?.databases.find(database => database.id === value?.id)
   const [section, setSection] = useState<'connectionSettings' | 'tables' | 'sqlExamples'>(saved ? 'tables' : 'connectionSettings')
   const [error, setError] = useState(false)
@@ -46,6 +48,7 @@ export const DatabaseEditor = ({ value, peers, disabled, accept, close, t, membe
       const candidate = { ...draft, id: draft.id.trim(), name: draft.name.trim(), host: draft.host.trim(),
         database: draft.database.trim(), username: draft.username.trim(), passwordRef: draft.passwordRef.trim(),
         tables: tables.map(item => item.name), columns: Object.fromEntries(tables.map(item => [item.name, item.columns])),
+        storeColumns: Object.fromEntries(tables.filter(item => item.storeColumn).map(item => [item.name, item.storeColumn])),
         examples: draft.examples.map(example => ({ ...example, parameters: example.parameters.map(parameter => parameter.trim()).filter(Boolean) })),
       }
       const checked = validateCapabilities(parseCapabilities(structuredClone({ mcp: [], skills: [], databases: [...peers, candidate] })))

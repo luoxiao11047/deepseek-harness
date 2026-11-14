@@ -7,6 +7,9 @@ import { openAuthStore } from './auth-store.js'
 import { createAccountHttp } from './project-http.js'
 import { accountBindings } from './permissions.js'
 import { installOAuth } from './oauth.js'
+import { createStoreDirectory } from './store-directory.js'
+import { AUTHORIZATION_PATH } from './config.js'
+import { registerAuthorizationAssets } from './authorization-page.js'
 
 export const name = 'xlx-auth'
 export const inject = ['webServer', 'connection', 'remoteAccess', 'workspaceRegistry', 'typertGateway', 'credentials']
@@ -22,6 +25,17 @@ export async function apply(ctx, options) {
     || !/^[a-z][a-z0-9_-]{0,62}$/.test(config.bootstrapUser)) {
     throw new Error('xlx-auth: configure absolute database/workspacesDirectory paths and a canonical bootstrapUser')
   }
+  if (Object.hasOwn(config, 'storeDirectory')) {
+    throw new Error('xlx-auth: move storeDirectory fields into database.json in the plugin directory')
+  }
+  let directoryJson
+  try {
+    directoryJson = readFileSync(new URL('./database.json', import.meta.url), 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  const directoryConfig = directoryJson === undefined ? undefined : JSON.parse(directoryJson)
+  const storeDirectory = createStoreDirectory(directoryConfig, ref => ctx.credentials.resolve(ref))
   await mkdir(dirname(config.database), { recursive: true })
   const store = await openAuthStore(config)
   ctx.effect(() => () => store.close(), 'xlx-auth: authorization database')
@@ -54,11 +68,15 @@ export async function apply(ctx, options) {
   let oauth
   let teamCatalog
   const http = createAccountHttp({
-    store, revoke, secure: ctx.webServer.protocol === 'https:',
+    store, revoke, storeDirectory, secure: ctx.webServer.protocol === 'https:',
     acceptsOAuthLogin: (audience, requestId) => oauth?.acceptsLogin(audience, requestId) ?? false,
     teamMembers: () => teamCatalog?.() ?? [],
   })
   ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/_xlx', handler: http.handle }), 'xlx-auth: account routes')
+  for (const path of [AUTHORIZATION_PATH, AUTHORIZATION_PATH.slice(0, -1)]) {
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path, handler: http.handle }), 'xlx-auth: authorization login')
+  }
+  ctx.effect(() => registerAuthorizationAssets(ctx.webServer), 'xlx-auth: authorization page assets')
   ctx.on('session/created', session => {
     store.recordSession(session.header)
     ctx.remoteAccess.invalidate()
@@ -104,6 +122,8 @@ export async function apply(ctx, options) {
       return () => { teamCatalog = undefined }
     },
     teamMemberIdsForSession: id => store.teamMemberIdsForSession(id),
+    canAccessStores: (id, storeIds) => store.canAccessStores(id, storeIds),
+    storesForSession: (id, after) => store.storesForSession(id, after),
     browserAccess(request) {
       const { audience, token, user } = http.identity(request)
       return {

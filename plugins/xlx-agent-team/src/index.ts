@@ -28,6 +28,13 @@ declare module '@deepseek-ai/cordis' {
       registerTeamCatalog(read: () => TeamCatalog): () => void
       /** Returns null when the session may use every configured member. */
       teamMemberIdsForSession: SessionTeamGrants
+      /** Checks every requested store against the session owner's current grants. */
+      canAccessStores(id: SessionId, stores: readonly string[]): boolean
+      /** Lists the session owner's effective store grants after the given ID. */
+      storesForSession(id: SessionId, after: string): {
+        items: { storeId: string; storeName: string }[]
+        next: string | null
+      }
     }
   }
 }
@@ -77,7 +84,8 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
   })
   validatePublicSkills(config.publicSkills.get())
   const publicSkillsReady = await installPublicSkills(ctx, config.publicSkills)
-  const runtime = await createMemberRuntime(ctx)
+  let projectAccounts: Context['xlxProjectAccounts'] | undefined
+  const runtime = await createMemberRuntime(ctx, () => projectAccounts)
   installDatabaseCatalog(ctx, () => config.members.get(), publicSkillsReady)
   const configuredMembers = () => Object.entries(config.members.get()).map(([id, member]) => ({ id, ...member }))
   let grants: SessionTeamGrants = () => null
@@ -86,8 +94,10 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
     accountCtx.effect(() => {
       const accounts = accountCtx.xlxProjectAccounts
       const dispose = accounts.registerTeamCatalog(() => configuredMembers().map(({ id, name, enabled }) => ({ id, name, enabled })))
+      projectAccounts = accounts
       grants = id => accounts.teamMemberIdsForSession(id)
       return () => {
+        projectAccounts = undefined
         grants = () => denied
         dispose()
       }

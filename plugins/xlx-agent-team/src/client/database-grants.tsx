@@ -7,7 +7,7 @@ import type { CatalogRequest, CatalogResult, LoadCatalog } from '../database-cat
 import css from './page.module.css'
 
 type Address = Pick<CatalogRequest, 'member' | 'connection' | 'target'>
-type Grants = { name: string; columns: string[] }[]
+type Grants = { name: string; columns: string[]; storeColumn: string }[]
 type Props = PropsLocale<'settings.xlxAgentTeam'> & {
   address: Address
   load: LoadCatalog
@@ -150,8 +150,9 @@ export const DatabaseGrants = ({ address, load, grants, change, disabled, t }: P
     const current = grant?.columns ?? []
     const next = checked ? [...current, name] : current.filter(column => column.toLowerCase() !== name.toLowerCase())
     if (!next.length) change(grants.filter(item => item.name !== table))
-    else if (grant) change(grants.map(item => item.name === table ? { ...item, columns: next } : item))
-    else change([...grants, { name: table, columns: next }])
+    else if (grant) change(grants.map(item => item.name === table
+      ? { ...item, columns: next, storeColumn: next.includes(item.storeColumn) ? item.storeColumn : '' } : item))
+    else change([...grants, { name: table, columns: next, storeColumn: '' }])
   }
   return <div className={css.editor}>
     {grants.length ? <div className={css.grantList} role="group" aria-label={t('configuredTables')}>
@@ -170,6 +171,14 @@ export const DatabaseGrants = ({ address, load, grants, change, disabled, t }: P
         {table && !columns ? <p className={css.help} role="status">{t('loadingFields')}</p> : null}
         {columns?.kind === 'error' ? <p className={css.error} role="alert">{t(failureLabels[columns.reason])}</p> : null}
         {columns?.kind === 'columns' ? <>
+          {grant?.columns.length ? <label className={css.field}>
+            <span>{t('storeIdColumn')}</span>
+            <select value={grant.storeColumn} disabled={disabled}
+              onChange={event => change(grants.map(item => item.name === table ? { ...item, storeColumn: event.target.value } : item))}>
+              <option value="">{t('noStoreIdColumn')}</option>
+              {columns.fields.filter(field => grant.columns.includes(field.name)).map(field => <option key={field.name} value={field.name}>{field.name}</option>)}
+            </select>
+          </label> : null}
           <Input aria-label={t('searchFields')} placeholder={t('searchFields')} value={filter} disabled={disabled} onChange={event => setFilter(event.target.value)} />
           {visible.length ? <div className={css.fieldChoices}>
             {visible.map(field => {

@@ -109,7 +109,9 @@ export const installPublicSkills = async (ctx: Context, bundles: Volatile<Member
   return () => ready
 }
 
-const applyMember = async (ctx: Context, config: MemberCapabilities): Promise<void> => {
+const applyMember = async (
+  ctx: Context, config: MemberCapabilities, accounts: () => Context['xlxProjectAccounts'] | undefined,
+): Promise<void> => {
   await mountSkillBundles(ctx, 'xlx-team', config.skills)
   for (const server of config.mcp.filter(item => item.enabled)) {
     await ctx.plugin(McpClient, {
@@ -119,15 +121,18 @@ const applyMember = async (ctx: Context, config: MemberCapabilities): Promise<vo
       startupTimeoutMs: server.timeoutMs, toolCallTimeoutMs: server.timeoutMs,
     })
   }
-  installDatabaseTools(ctx, config.databases.filter(item => item.enabled))
+  installDatabaseTools(ctx, config.databases.filter(item => item.enabled), accounts)
 }
 
 /**
  * Persist capability admission before child creation and restore the same snapshot on cold resume.
  * @param ctx - Team plugin context owning the admission store and creation listener.
+ * @param accounts - Supplies the live project account authorization service.
  * @returns Child admission and lookup of the member associated with a saved child.
  */
-export const createMemberRuntime = async (ctx: Context): Promise<MemberRuntime> => {
+export const createMemberRuntime = async (
+  ctx: Context, accounts: () => Context['xlxProjectAccounts'] | undefined,
+): Promise<MemberRuntime> => {
   const domain = await ctx.storageDomain.open(snapshots)
   ctx.effect(() => () => domain.close(), 'xlx-team: admission snapshots')
   const table = domain.table('members')
@@ -137,7 +142,10 @@ export const createMemberRuntime = async (ctx: Context): Promise<MemberRuntime> 
       if (agent.id.startsWith(SNAPSHOT_PREFIX)) throw new Error('The team capability snapshot is missing; restore the plugin storage before resuming this member')
       return
     }
-    await agent.ctx.plugin({ name: 'xlx-team-member', inject: ['tools', 'skills', 'credentials'], apply: applyMember }, accepted)
+    await agent.ctx.plugin({
+      name: 'xlx-team-member', inject: ['tools', 'skills', 'credentials'],
+      apply: (scope: Context, capabilities: MemberCapabilities) => applyMember(scope, capabilities, accounts),
+    }, accepted)
   })
   return {
     async admit(memberId, value) {

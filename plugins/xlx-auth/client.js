@@ -9,13 +9,45 @@ window.__ModuleLoader__.load({
       Checkbox,
       Modal,
       Pill,
+      Tooltip,
+      IconCheckOutlineRegular,
+      IconEditOutlineRegular,
+      IconLinkOutlineRegular,
+      IconPlusOutlineRegular,
+      IconSearchOutlineRegular,
       IconShieldOutlineRegular,
+      IconTrashOutlineRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const h = React.createElement
     const NS = 'xlxAuth.permissions'
     const PANEL_ID = 'user-permissions'
     const SECTIONS = 'xlx-auth.permissions.sections'
+    const storeZh = {
+      storeAccess: '门店授权', assignedStores: '已授权门店', storeCount: '授权门店数', addStores: '添加门店',
+      storeSearch: '搜索门店编号、代码、加盟商或地址', noAssignedStores: '尚未授权门店', noStoreResults: '未找到匹配门店',
+      selectedStores: '已选 {count} 家', revokeStore: '撤销授权', storeRevoked: '已撤销门店授权',
+      storesGranted: '已新增 {count} 家门店授权', storeDirectoryDisabled: '请先在服务端配置 Doris 门店库',
+      storeCredentials: '门店库缺少密码凭据', storeDirectoryUnavailable: '无法加载门店目录，请检查 Doris 连接后重试',
+      storeUnavailable: '部分门店已退店、不存在或编号重复，请重新搜索', storeUserDisabled: '只有启用的账号可以添加门店授权',
+      storeUserMissing: '找不到此账号，请刷新用户列表', storeBatchLimit: '每次最多选择 100 家门店',
+      storeRoleMissing: '找不到此角色，请刷新角色列表', directStores: '直接授权的门店',
+      selectStorePage: '全选本页', clearStorePage: '取消本页全选',
+      previousStorePage: '上一页', nextStorePage: '下一页',
+    }
+    const storeEn = {
+      storeAccess: 'Store access', assignedStores: 'Granted stores', storeCount: 'Store count', addStores: 'Add stores',
+      storeSearch: 'Search store ID, code, franchisee, or address', noAssignedStores: 'No stores granted', noStoreResults: 'No matching stores',
+      selectedStores: '{count} selected', revokeStore: 'Revoke access', storeRevoked: 'Store access revoked',
+      storesGranted: '{count} store grants added', storeDirectoryDisabled: 'Configure the Doris store directory on the server',
+      storeCredentials: 'The Doris password credential is missing', storeDirectoryUnavailable: 'Check the Doris connection and retry',
+      storeUnavailable: 'Some stores are unavailable or have duplicate IDs. Search again.', storeUserDisabled: 'Only enabled accounts can receive store grants',
+      storeUserMissing: 'The account was not found. Refresh the user list.', storeBatchLimit: 'Select at most 100 stores at a time',
+      storeRoleMissing: 'The role was not found. Refresh the role list.', directStores: 'Direct store grants',
+      selectStorePage: 'Select this page', clearStorePage: 'Deselect this page',
+      previousStorePage: 'Previous page', nextStorePage: 'Next page',
+    }
     const zh = {
+      ...storeZh,
       nav: '用户权限',
       description: '管理当前项目的用户、角色和访问权限',
       users: '用户',
@@ -24,6 +56,8 @@ window.__ModuleLoader__.load({
       newRole: '新增角色',
       username: '用户名',
       roleName: '角色名称',
+      roleCode: '角色编码',
+      duplicateRole: '角色编码已存在，请使用其他编码',
       password: '密码',
       passwordHint: '6–256 个字符；编辑用户时留空则保持原密码',
       enabled: '启用账号',
@@ -67,7 +101,7 @@ window.__ModuleLoader__.load({
       search: '查询',
       reset: '重置',
       searchUsers: '按用户名前缀查询',
-      searchRoles: '按角色名称前缀查询',
+      searchRoles: '按角色名称或编码前缀查询',
       status: '状态',
       allStatus: '全部状态',
       permissions: '权限',
@@ -80,9 +114,10 @@ window.__ModuleLoader__.load({
       roleSelectionHint: '已选角色始终保留在列表中，可取消勾选',
       editUser: '编辑用户',
       editRole: '编辑角色',
-      queryError: '名称查询仅支持字母、数字、下划线和短横线',
+      queryError: '查询条件无效，请检查后重试',
     }
     const en = {
+      ...storeEn,
       nav: 'User permissions',
       description: 'Manage users, roles and access to this project',
       users: 'Users',
@@ -91,6 +126,8 @@ window.__ModuleLoader__.load({
       newRole: 'Add role',
       username: 'Username',
       roleName: 'Role name',
+      roleCode: 'Role code',
+      duplicateRole: 'This role code is already in use. Choose another code.',
       password: 'Password',
       passwordHint: '6–256 characters. Leave blank when editing to keep the password.',
       enabled: 'Enable account',
@@ -134,7 +171,7 @@ window.__ModuleLoader__.load({
       search: 'Search',
       reset: 'Reset',
       searchUsers: 'Search by username prefix',
-      searchRoles: 'Search by role name prefix',
+      searchRoles: 'Search by role name or code prefix',
       status: 'Status',
       allStatus: 'All statuses',
       permissions: 'Permissions',
@@ -147,7 +184,7 @@ window.__ModuleLoader__.load({
       roleSelectionHint: 'Selected roles stay in the list and can be unchecked.',
       editUser: 'Edit user',
       editRole: 'Edit role',
-      queryError: 'Use letters, numbers, underscores or hyphens to search names.',
+      queryError: 'Check your search filters and try again.',
     }
     const styles = `
       .xlx-permissions-panel{width:100%;height:100%;min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;background:var(--dsw-alias-bg-base)}
@@ -173,6 +210,14 @@ window.__ModuleLoader__.load({
       .xlx-table th{font-weight:500;color:var(--dsw-alias-label-secondary);position:sticky;top:0;background:var(--dsw-alias-bg-layer-2);z-index:1}
       .xlx-table th,.xlx-table td{padding:12px 8px;border-bottom:1px solid var(--dsw-alias-border-l2);overflow-wrap:anywhere;vertical-align:middle}
       .xlx-table th:first-child,.xlx-table td:first-child{padding-left:0}.xlx-table th:last-child,.xlx-table td:last-child{text-align:right;padding-right:0;width:64px}
+      .xlx-table .xlx-row-actions{width:88px;white-space:nowrap}
+      .xlx-table th.xlx-store-count,.xlx-table td.xlx-store-count{width:92px;text-align:right;font-variant-numeric:tabular-nums}
+      .xlx-store-search{flex-wrap:wrap}.xlx-store-search>span{flex:1 1 180px;min-width:0}
+      .xlx-store-search>button{white-space:nowrap}
+      .xlx-store-list{margin:0;padding:0;list-style:none}
+      .xlx-store-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;min-height:38px;padding:8px 0;border-bottom:0.5px solid var(--dsw-alias-border-l3);overflow-wrap:anywhere}
+      .xlx-store-list li>small{grid-column:1;min-width:0}
+      .xlx-store-list li>label{min-width:0}
       .xlx-table th.xlx-name-column{width:30%}.xlx-table th.xlx-status-column{width:80px}
       .xlx-badge{display:inline-block;padding:3px 8px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-button-ghost-hover);color:var(--dsw-alias-label-secondary)}
       .xlx-current{display:block;font-size:12px;margin-top:4px}.xlx-empty{padding:48px 12px;text-align:center;color:var(--dsw-alias-label-tertiary)}
@@ -181,7 +226,8 @@ window.__ModuleLoader__.load({
       @media(max-width:600px){.xlx-toolbar{align-items:flex-start;flex-wrap:wrap}.xlx-table-scroll{max-height:360px}
         .xlx-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
         .xlx-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:12px 0;border-bottom:1px solid var(--dsw-alias-border-l2);gap:8px}
-        .xlx-table td{display:block;grid-column:1;padding:0;border:0}.xlx-table td:last-child{grid-column:2;grid-row:1 / span 3;width:auto;align-self:center}
+        .xlx-table td{display:block;grid-column:1;padding:0;border:0}.xlx-table td:last-child{grid-column:2;grid-row:1 / span 4;width:auto;align-self:center}
+        .xlx-table td.xlx-store-count{width:auto;text-align:left}
         .xlx-table td[data-label]::before{content:attr(data-label);display:block;color:var(--dsw-alias-label-tertiary);font-size:12px;margin-bottom:4px}}
       @media(pointer:coarse){.xlx-modal-body input{font-size:16px}}
     `
@@ -226,11 +272,12 @@ window.__ModuleLoader__.load({
         ),
       )
     }
-    function RolePicker({ data, load, selected, change, t, busy }) {
+    function RolePicker({ data, load, selected, labels, change, t, busy }) {
       const [search, setSearch] = React.useState('')
       const [cursors, setCursors] = React.useState([''])
       const page = data.query.page
       const names = [...new Set([...selected, ...data.items.map((role) => role.name)])]
+      const roleLabels = new Map([...Object.entries(labels), ...data.items.map(role => [role.name, role.displayName])])
       const move = async (query, history) => {
         if (await load(query)) setCursors(history)
       }
@@ -250,7 +297,7 @@ window.__ModuleLoader__.load({
             'aria-label': t('searchRoles'),
             onChange: (event) => setSearch(event.target.value),
             onKeyDown: (event) => {
-              if (event.key === 'Enter') {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 void move({ search, after: '', page: 1 }, [''])
               }
@@ -275,7 +322,7 @@ window.__ModuleLoader__.load({
               names.map((name) =>
                 h(Checkbox, {
                   key: name,
-                  label: name,
+                  label: roleLabels.get(name) && roleLabels.get(name) !== name ? `${roleLabels.get(name)} (${name})` : name,
                   checked: selected.includes(name),
                   disabled: busy,
                   onChange: (checked) =>
@@ -319,16 +366,24 @@ window.__ModuleLoader__.load({
             void save(value)
           },
         },
+        !user && h('label', { className: 'xlx-field' }, t('roleName'), h(Input, {
+          required: true,
+          value: value.displayName,
+          disabled: busy,
+          maxLength: 63,
+          pattern: '[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} _\\-]*',
+          onChange: event => field('displayName', event.target.value),
+        })),
         h(
           'label',
           { className: 'xlx-field' },
-          t(user ? 'username' : 'roleName'),
+          t(user ? 'username' : 'roleCode'),
           h(Input, {
             required: true,
             value: value.name,
             disabled: busy || !draft.isNew,
             maxLength: 63,
-            pattern: '[a-z][a-z0-9_-]{0,62}',
+            pattern: '[a-z][a-z0-9_\\-]*',
             onChange: (event) => field('name', event.target.value),
             'aria-description': t('nameHint'),
           }),
@@ -364,7 +419,10 @@ window.__ModuleLoader__.load({
                 data: roleOptions,
                 load: loadRoles,
                 selected: value.roles,
-                change: (roles) => field('roles', roles),
+                labels: value.roleLabels,
+                change: (roles) => setValue(previous => ({ ...previous, roles, roleLabels: {
+                  ...previous.roleLabels, ...Object.fromEntries(roleOptions.items.map(role => [role.name, role.displayName])),
+                } })),
                 t,
                 busy,
               }),
@@ -408,7 +466,7 @@ window.__ModuleLoader__.load({
         ),
       )
     }
-    function ListDialog({ kind, state, t, loadList, loadRoles, clearFeedback, save, close }) {
+    function ListDialog({ kind, state, t, loadList, loadRoles, clearFeedback, save, close, openStores }) {
       const [draft, setDraft] = React.useState(null)
       const [search, setSearch] = React.useState('')
       const [enabled, setEnabled] = React.useState('')
@@ -429,12 +487,14 @@ window.__ModuleLoader__.load({
                 name: row?.username ?? '',
                 enabled: row?.enabled ?? true,
                 roles: row?.roles ?? ['member'],
+                roleLabels: row?.roleLabels ?? {},
                 password: '',
                 isNew: !row,
               }
             : {
                 kind,
                 name: row?.name ?? '',
+                displayName: row?.displayName ?? row?.name ?? '',
                 useHarness: row?.useHarness ?? true,
                 manageAccounts: row?.manageAccounts ?? false,
                 teamMembers: row ? row.teamMembers : [],
@@ -498,7 +558,7 @@ window.__ModuleLoader__.load({
                     h(Input, {
                       value: search,
                       maxLength: 63,
-                      pattern: '[a-zA-Z0-9_-]*',
+                      pattern: users ? '[a-zA-Z0-9_\\-]*' : '[\\p{L}\\p{M}\\p{N} _\\-]*',
                       placeholder: t(users ? 'searchUsers' : 'searchRoles'),
                       disabled: data.loading,
                       onChange: (event) => setSearch(event.target.value),
@@ -580,6 +640,7 @@ window.__ModuleLoader__.load({
                               ),
                               users ? h('th', { scope: 'col', className: 'xlx-status-column' }, t('status')) : null,
                               h('th', { scope: 'col' }, t(users ? 'roles' : 'permissions')),
+                              h('th', { scope: 'col', className: 'xlx-store-count' }, t('storeCount')),
                               h('th', { scope: 'col' }, t('actions')),
                             ),
                           ),
@@ -588,13 +649,15 @@ window.__ModuleLoader__.load({
                             null,
                             data.items.map((row) => {
                               const name = users ? row.username : row.name
+                              const displayName = users ? name : row.displayName ?? name
                               return h(
                                 'tr',
                                 { key: name },
                                 h(
                                   'td',
                                   { 'data-label': t(users ? 'username' : 'roleName') },
-                                  name,
+                                  displayName,
+                                  displayName !== name && h('div', { className: 'xlx-muted' }, name),
                                   users && name === state.summary.currentUser
                                     ? h('span', { className: 'xlx-current xlx-muted' }, t('current'))
                                     : null,
@@ -610,23 +673,22 @@ window.__ModuleLoader__.load({
                                   'td',
                                   { 'data-label': t(users ? 'roles' : 'permissions') },
                                   users
-                                    ? row.roles.join(', ') || t('noRoles')
+                                    ? row.roles.map(code => row.roleLabels?.[code] ?? code).join(', ') || t('noRoles')
                                     : [row.useHarness && t('useHarness'), row.manageAccounts && t('manageAccounts')]
                                         .filter(Boolean)
                                         .join(' · ') || '—',
                                 ),
+                                h('td', { className: 'xlx-store-count', 'data-label': t('storeCount') }, row.storeCount),
                                 h(
                                   'td',
-                                  null,
-                                  h(
-                                    Button,
-                                    {
-                                      size: 'sm',
-                                      disabled: state.busy,
-                                      onClick: () => edit(row),
-                                      'aria-label': `${t('edit')} ${name}`,
-                                    },
-                                    t('edit'),
+                                  { className: 'xlx-row-actions' },
+                                  h(Tooltip, { portal: true, label: t('edit') },
+                                    h(Button, { size: 'sm', icon: h(IconEditOutlineRegular, { size: 16 }),
+                                      disabled: state.busy, onClick: () => edit(row), 'aria-label': `${t('edit')} ${displayName}` }),
+                                  ),
+                                  h(Tooltip, { portal: true, label: t('storeAccess') },
+                                    h(Button, { size: 'sm', icon: h(IconLinkOutlineRegular, { size: 16 }),
+                                      disabled: state.busy, onClick: () => openStores({ kind, name, displayName }), 'aria-label': `${t('storeAccess')} ${displayName}` }),
                                   ),
                                 ),
                               )
@@ -652,9 +714,170 @@ window.__ModuleLoader__.load({
         ),
       )
     }
-    function PermissionsContent({ t, useSnapshot, refresh, loadList, loadRoles, clearFeedback, save, logout, renderSlot }) {
+    const MAX_SELECTED_STORES = 100
+    const storeErrors = {
+      'store-directory-disabled': 'storeDirectoryDisabled', 'store-credentials': 'storeCredentials',
+      'store-directory-unavailable': 'storeDirectoryUnavailable', 'store-unavailable': 'storeUnavailable',
+      'store-user-disabled': 'storeUserDisabled', 'store-user-missing': 'storeUserMissing',
+      'store-role-missing': 'storeRoleMissing',
+    }
+
+    function StoreAccessDialog({ target, t, request, close, updateStoreCount }) {
+      const grantPath = `${target.kind}/${encodeURIComponent(target.name)}/stores`
+      const [view, setView] = React.useState('assigned')
+      const [input, setInput] = React.useState('')
+      const [query, setQuery] = React.useState({ search: '', cursors: [''] })
+      const [selected, setSelected] = React.useState(() => new Set())
+      const [page, setPage] = React.useState()
+      const [busy, setBusy] = React.useState(false)
+      const [feedback, setFeedback] = React.useState()
+      const [revoking, setRevoking] = React.useState(null)
+      const write = React.useRef(null)
+      React.useEffect(() => () => write.current?.abort(), [])
+      const label = error => storeErrors[error.code] ?? (error.status === 401 ? 'loginRequired' : error.status === 403 ? 'forbidden' : 'error')
+      const move = (cursors, search = query.search) => setQuery({ search, cursors })
+      React.useEffect(() => {
+        const controller = new AbortController()
+        const after = query.cursors.at(-1)
+        const params = new URLSearchParams({ ...(view === 'directory' ? { search: query.search } : {}), ...(after ? { after } : {}) })
+        const path = view === 'directory' ? 'store-directory' : grantPath
+        void request(`${path}?${params}`, { signal: controller.signal }).then(
+          data => {
+            if (controller.signal.aborted) return
+            if (view === 'assigned' && !data.items.length && query.cursors.length > 1) {
+              setQuery({ search: '', cursors: query.cursors.slice(0, -1) })
+            } else setPage({ query, view, data })
+          },
+          error => { if (!controller.signal.aborted) setPage({ query, view, error }) },
+        )
+        return () => controller.abort()
+      }, [query, request, grantPath, view])
+      const current = page?.query === query && page.view === view ? page : undefined
+      const data = current?.data
+      const switchTo = next => {
+        setView(next)
+        setInput('')
+        setSelected(new Set())
+        setFeedback(undefined)
+        move([''], '')
+      }
+      const change = async (method, path, body) => {
+        if (write.current) return
+        const controller = new AbortController()
+        write.current = controller
+        setBusy(true)
+        setFeedback(undefined)
+        try {
+          const result = await request(path, {
+            method, signal: controller.signal,
+            ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+          })
+          if (controller.signal.aborted) return
+          updateStoreCount(target, result.storeCount)
+          if (method === 'POST') switchTo('assigned')
+          else move(query.cursors)
+          setRevoking(null)
+          setFeedback({ message: method === 'POST' ? t('storesGranted').replace('{count}', result.changed) : t('storeRevoked') })
+        } catch (error) {
+          if (!controller.signal.aborted) {
+            setRevoking(null)
+            setFeedback({ error: t(label(error)) })
+          }
+        } finally {
+          if (!controller.signal.aborted) setBusy(false)
+          write.current = null
+        }
+      }
+      const candidate = view === 'directory'
+      const pageIds = candidate ? data?.items.map(item => item.storeId) ?? [] : []
+      const allPageSelected = pageIds.length > 0 && pageIds.every(id => selected.has(id))
+      const selectStores = (ids, checked) => {
+        const next = new Set(selected)
+        for (const id of ids) {
+          if (checked) next.add(id)
+          else next.delete(id)
+        }
+        if (next.size > MAX_SELECTED_STORES) {
+          setFeedback({ error: t('storeBatchLimit') })
+          return
+        }
+        setFeedback(undefined)
+        setSelected(next)
+      }
+      const search = event => {
+        event.preventDefault()
+        setFeedback(undefined)
+        move([''], input.trim())
+      }
+      return h(React.Fragment, null,
+        h(Modal, {
+          open: true, className: 'xlx-modal', contentClassName: 'xlx-modal-content', backdropBlur: false,
+          title: `${t('storeAccess')} · ${target.displayName ?? target.name}`, closeLabel: t('close'),
+          onClose: () => { if (!write.current) close() },
+          footer: candidate ? h(React.Fragment, null,
+            h('span', { className: 'xlx-muted' }, t('selectedStores').replace('{count}', selected.size)),
+            h(Button, { disabled: busy, onClick: () => switchTo('assigned') }, t('cancel')),
+            h(Button, { variant: 'primary', disabled: busy || !selected.size,
+              onClick: () => void change('POST', grantPath, { storeIds: [...selected] }) }, t(busy ? 'saving' : 'addStores')),
+          ) : undefined,
+        },
+        h('div', { className: 'xlx-modal-body' },
+          candidate
+            ? h('form', { className: 'xlx-actions xlx-store-search', onSubmit: search },
+              h(Input, { 'aria-label': t('storeSearch'), placeholder: t('storeSearch'), value: input, maxLength: 100,
+                onChange: event => setInput(event.target.value), disabled: busy }),
+              h(Button, { type: 'submit', icon: h(IconSearchOutlineRegular, { size: 16 }), disabled: busy }, t('search')),
+              h(Button, { variant: 'outline', icon: h(IconCheckOutlineRegular, { size: 16 }),
+                disabled: busy || !pageIds.length, onClick: () => selectStores(pageIds, !allPageSelected),
+              }, t(allPageSelected ? 'clearStorePage' : 'selectStorePage')),
+            )
+            : h('div', { className: 'xlx-toolbar' }, h('span', null, t(target.kind === 'users' ? 'directStores' : 'assignedStores')),
+              h(Button, { icon: h(IconPlusOutlineRegular, { size: 16 }), variant: 'outline',
+                disabled: busy || !data?.directoryConfigured || !data?.enabled, onClick: () => switchTo('directory') }, t('addStores')),
+            ),
+          !candidate && data && (!data.directoryConfigured || !data.enabled) ? h('p', { className: 'xlx-muted' },
+            t(!data.directoryConfigured ? 'storeDirectoryDisabled' : 'storeUserDisabled')) : null,
+          feedback ? h('p', { role: feedback.error ? 'alert' : 'status' }, feedback.error || feedback.message) : null,
+          !current ? h('div', { className: 'xlx-skeleton', role: 'status', 'aria-label': t('loading') }) : null,
+          current?.error ? h('div', { className: 'xlx-actions' },
+            h('span', { role: 'alert' }, t(label(current.error))),
+            h(Button, { onClick: () => move(query.cursors) }, t('retry')),
+          ) : null,
+          data?.items.length ? h('ul', { className: 'xlx-store-list', 'aria-label': t(candidate ? 'addStores' : 'assignedStores') },
+            data.items.map((item, index) => h('li', { key: candidate ? `${item.storeId}:${index}` : item.storeId },
+              candidate ? h(Checkbox, { label: `${item.storeName} · ${item.storeId}`, checked: selected.has(item.storeId), disabled: busy,
+                onChange: checked => selectStores([item.storeId], checked),
+              }) : h('span', null, item.storeName, ' · ', item.storeId),
+              candidate ? null : h(Tooltip, { portal: true, label: t('revokeStore') },
+                h(Button, { size: 'sm', icon: h(IconTrashOutlineRegular, { size: 16 }), disabled: busy,
+                  'aria-label': `${t('revokeStore')} ${item.storeId}`, onClick: () => setRevoking(item) })),
+              item.franchiseeName || item.address ? h('small', { className: 'xlx-muted' },
+                [item.franchiseeName === item.storeName ? '' : item.franchiseeName, item.address].filter(Boolean).join(' · ')) : null,
+            )),
+          ) : data ? h('p', { className: 'xlx-muted' }, t(candidate ? 'noStoreResults' : 'noAssignedStores')) : null,
+          data && (query.cursors.length > 1 || data.next) ? h('div', { className: 'xlx-actions' },
+            h(Button, { size: 'sm', disabled: busy || query.cursors.length <= 1,
+              onClick: () => move(query.cursors.slice(0, -1)) }, t('previousStorePage')),
+            h(Button, { size: 'sm', disabled: busy || !data.next,
+              onClick: () => move([...query.cursors, data.next]) }, t('nextStorePage')),
+          ) : null,
+        )),
+        revoking ? h(Modal, { open: true, title: t('revokeStore'), closeLabel: t('close'), backdropBlur: false, tone: 'warning',
+          description: `${revoking.storeName} · ${revoking.storeId}`, onClose: () => { if (!write.current) setRevoking(null) },
+          footer: h(React.Fragment, null,
+            h(Button, { disabled: busy, onClick: () => setRevoking(null) }, t('cancel')),
+            h(Button, { disabled: busy, variant: 'primary',
+              onClick: () => void change('DELETE', `${grantPath}?${new URLSearchParams({ storeId: revoking.storeId })}`) },
+            t(busy ? 'saving' : 'revokeStore')),
+          ),
+        }) : null,
+      )
+    }
+
+    function PermissionsContent({ t, useSnapshot, refresh, loadList, loadRoles, clearFeedback, save, logout, renderSlot, request, updateStoreCount }) {
       const state = useSnapshot((value) => value)
       const [dialog, setDialog] = React.useState(null)
+      const [storeTarget, setStoreTarget] = React.useState(null)
       const open = (kind) => {
         clearFeedback()
         setDialog(kind)
@@ -708,9 +931,11 @@ window.__ModuleLoader__.load({
               loadRoles,
               clearFeedback,
               save,
+              openStores: setStoreTarget,
               close: () => setDialog(null),
             })
           : null,
+        storeTarget ? h(StoreAccessDialog, { target: storeTarget, t, request, updateStoreCount, close: () => setStoreTarget(null) }) : null,
       )
     }
     const OAUTH_NS = 'xlxAuth.oauth'
@@ -987,7 +1212,8 @@ window.__ModuleLoader__.load({
           }
         }
         const request = async (path, init) => {
-          const response = await fetch(`/_xlx/${path}`, { ...init, signal: abort.signal, credentials: 'same-origin' })
+          const signal = init?.signal ? AbortSignal.any([init.signal, abort.signal]) : abort.signal
+          const response = await fetch(`/_xlx/${path}`, { ...init, signal, credentials: 'same-origin' })
           const body = await response.json()
           if (!response.ok) throw { status: response.status, code: body.error }
           return body
@@ -999,13 +1225,15 @@ window.__ModuleLoader__.load({
               ? 'forbidden'
               : error.code === 'last-administrator'
                 ? 'lastAdmin'
-                : error.code === 'unknown-role'
-                  ? 'unknownRole'
-                  : error.code === 'invalid-query'
-                    ? 'queryError'
-                    : error.status === 400
-                      ? 'invalid'
-                      : 'error'
+                : error.code === 'duplicate-role'
+                  ? 'duplicateRole'
+                  : error.code === 'unknown-role'
+                    ? 'unknownRole'
+                    : error.code === 'invalid-query'
+                      ? 'queryError'
+                      : error.status === 400
+                        ? 'invalid'
+                        : 'error'
         const report = (error) => publish({ error: errorKey(error), loading: false, busy: false })
         const refresh = async () => {
           publish({ loading: true, error: null })
@@ -1038,6 +1266,11 @@ window.__ModuleLoader__.load({
         }
         const loadList = (kind, query) => load('list', kind, query)
         const loadRoles = (query) => load('roleOptions', 'roles', query)
+        const updateStoreCount = ({ kind, name }, storeCount) => {
+          const list = state.list
+          if (list.kind !== kind) return
+          publish({ list: { ...list, items: list.items.map(row => (kind === 'users' ? row.username : row.name) === name ? { ...row, storeCount } : row) } })
+        }
         const clearFeedback = () => publish({ error: null, saved: false })
         const save = async (value) => {
           if (state.busy) return false
@@ -1045,9 +1278,9 @@ window.__ModuleLoader__.load({
           const body =
             value.kind === 'users'
               ? { enabled: value.enabled, roles: value.roles, ...(value.password ? { password: value.password } : {}) }
-              : { useHarness: value.useHarness, manageAccounts: value.manageAccounts, teamMembers: value.teamMembers }
+              : { displayName: value.displayName.trim(), create: value.isNew, useHarness: value.useHarness, manageAccounts: value.manageAccounts, teamMembers: value.teamMembers }
           try {
-            await request(`${value.kind}/${value.name}`, {
+            await request(`${value.kind}/${encodeURIComponent(value.name)}`, {
               method: 'PUT',
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify(body),
@@ -1085,7 +1318,7 @@ window.__ModuleLoader__.load({
               key: PANEL_ID,
               locale: NS,
               children: { [SECTIONS]: { kind: 'list', scope: 'root' } },
-              inject: () => ({ hooks: { snapshot }, refresh, loadList, loadRoles, clearFeedback, save, logout }),
+              inject: () => ({ hooks: { snapshot }, refresh, loadList, loadRoles, clearFeedback, save, logout, request, updateStoreCount }),
             },
             (props) => h('div', { className: 'xlx-permissions-panel' }, h(PermissionsContent, props)),
           )

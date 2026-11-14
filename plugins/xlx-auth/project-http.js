@@ -1,17 +1,15 @@
 /** Same-origin account routes mounted on DSH's WebServer. */
 import { CatalogError, passwordRecord, validPassword } from './auth-store.js'
-import { ADMIN_ROLE, isKey } from './config.js'
+import { ADMIN_ROLE, AUTHORIZATION_PATH, isKey, isRoleDisplayName } from './config.js'
+import { accountStores } from './store-http.js'
+import { ACCOUNT_PAGE_CSP, accountPage, escapeHtml } from './account-page.js'
+import { AUTHORIZATION_PAGE_CSP, authorizationConfirmation, authorizationLogin } from './authorization-page.js'
 
 const LOGIN_SECONDS = 12 * 60 * 60
+const LOGIN_PATH = '/_xlx/login'
 const MAX_BODY_BYTES = 8192
 const MAX_TEAM_MEMBER_GRANTS = 200
 const TEAM_MEMBER_ID = /^(?!lead$)[a-z][a-z0-9-]{0,31}$/
-const loginPage = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>登录 DSH</title>
-<style>body{font:14px system-ui;margin:0;background:#f6f7f8;color:#15171a;display:grid;min-height:100vh;place-items:center}main{background:white;border:1px solid #ddd;border-radius:20px;padding:32px;width:min(320px,75vw)}h1{font-size:22px;font-weight:500}label{display:grid;gap:8px;margin:20px 0}input,button{font:inherit;padding:12px;border:1px solid #ccc;border-radius:10px}button{width:100%;background:#17191c;color:white;cursor:pointer}.hint{color:#626872;line-height:1.6}a{color:inherit}</style></head>
-<body><main><h1>登录 DSH</h1><p class="hint"><!--login-hint--></p>
-<!--login-error--><form method="post" action="/_xlx/login<!--login-query-->"><label>用户名<input name="username" autocomplete="username" required maxlength="63"></label>
-<label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label><button type="submit">登录</button></form></main></body></html>`
 
 function header(request, name) {
   return request.headers instanceof Headers ? request.headers.get(name) : request.headers[name]
@@ -33,22 +31,45 @@ class RequestError extends Error {
     this.status = status
   }
 }
-function showLogin(res, status = 200, code, next = '') {
+function showLogin(res, { status = 200, code, mcp, next = '' }) {
   const messages = {
     'invalid-login': '用户名或密码不正确，或账号未获授权',
     'mcp-login-only': '此账号仅可通过 MCP 客户端发起授权',
+    'mcp-account-required': '此账号需要「使用 MCP」权限才能登录授权中心。',
     forbidden: '登录请求来源无效，请刷新此页面后重试',
     'rate-limit': '登录尝试过多，请稍后重试',
     busy: '登录服务繁忙，请稍后重试',
   }
-  const error = code === undefined ? '' : `<p role="alert">${messages[code] ?? '登录暂时失败，请稍后重试'}</p>`
+  const error = code === undefined ? '' : `<p class="notice error" role="alert">${escapeHtml(messages[code] ?? '登录暂时失败，请稍后重试')}</p>`
   const query = next ? '?' + new URLSearchParams({ continue: next }) : ''
-  const hint = next ? '登录后确认 MCP 客户端的授权请求' : '使用 admin 角色账号登录后台'
-  send(res, status, loginPage.replace('<!--login-hint-->', hint).replace('<!--login-error-->', error).replace('<!--login-query-->', query), {
-    'content-type': 'text/html; charset=utf-8',
-    'content-security-policy':
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  const page = mcp ? authorizationLogin(query, error) : accountPage({
+    title: '登录 DSH',
+    heading: '登录 DSH',
+    description: '使用管理员账号登录后台。',
+    content: `${error}<form class="fields" method="post" action="${LOGIN_PATH}">
+    <label>用户名<input name="username" autocomplete="username" required maxlength="63"></label>
+    <label>密码<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <button type="submit" class="primary">登录</button>
+  </form>`,
   })
+  send(res, status, page, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': mcp ? AUTHORIZATION_PAGE_CSP : ACCOUNT_PAGE_CSP,
+  })
+}
+
+function showAuthorizationAccount(res, username) {
+  send(res, 200, authorizationConfirmation({
+    username,
+    message: '请从 MCP 客户端发起授权',
+  }), {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': AUTHORIZATION_PAGE_CSP,
+  })
+}
+
+function isLoginPage(path) {
+  return path === LOGIN_PATH || path === AUTHORIZATION_PATH || path === AUTHORIZATION_PATH.slice(0, -1)
 }
 async function readBody(req, media) {
   if (req.headers['content-type']?.split(';')[0] !== media) throw new RequestError(415, 'invalid-body')
@@ -71,7 +92,7 @@ async function readBody(req, media) {
  * @param {object} options Account store, revocation and active OAuth login validation.
  * @returns {object} HTTP handler, identity reader and lifecycle cleanup.
  */
-export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, teamMembers = () => [] }) {
+export function createAccountHttp({ store, revoke, secure, storeDirectory, acceptsOAuthLogin, teamMembers = () => [] }) {
   const cookieName = secure ? '__Host-xlx_dsh_session' : 'xlx_dsh_session'
   const cookie = (token, age) =>
     `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
@@ -79,6 +100,7 @@ export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, te
   let passwordOperations = 0
   let closed = false
   const tasks = new Set()
+  const shutdown = new AbortController()
   const audienceOf = request => `${secure ? 'https' : 'http'}://${header(request, 'host') ?? new URL(request.url).host}`
   const oauthContinuation = (url, audience) => {
     const next = url.searchParams.get('continue') ?? ''
@@ -103,7 +125,7 @@ export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, te
       passwordOperations--
     }
   }
-  const dispatch = async (req, res) => {
+  const dispatch = async (req, res, signal) => {
     if (closed) throw new RequestError(503, 'unavailable')
     const { token, audience, user } = identity(req)
     const url = new URL(req.url, audience)
@@ -114,11 +136,24 @@ export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, te
     ) {
       throw new RequestError(403, 'forbidden')
     }
-    if (url.pathname === '/_xlx/login' && req.method === 'GET') {
-      showLogin(res, 200, undefined, oauthContinuation(url, audience))
-      return
-    }
-    if (url.pathname === '/_xlx/login' && req.method === 'POST') {
+    if (isLoginPage(url.pathname)) {
+      const next = oauthContinuation(url, audience)
+      const mcp = url.pathname !== LOGIN_PATH || Boolean(next)
+      if (req.method === 'GET') {
+        if (next && user) send(res, 303, '', { location: next })
+        else if (mcp && !next && user?.useHarness) showAuthorizationAccount(res, user.username)
+        else showLogin(res, { mcp, next })
+        return
+      }
+      if (req.method !== 'POST') throw new RequestError(405, 'method-not-allowed')
+      if (url.pathname !== LOGIN_PATH && url.searchParams.get('action') === 'logout') {
+        if (user) {
+          store.logout(token, audience)
+          await revoke()
+        }
+        send(res, 303, '', { location: AUTHORIZATION_PATH, 'set-cookie': cookie('', 0) })
+        return
+      }
       const now = Date.now()
       for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key)
       const key = req.socket.remoteAddress
@@ -129,12 +164,13 @@ export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, te
       if (!isKey(body.username) || !validPassword(body.password)) throw new RequestError(401, 'invalid-login')
       const account = await derive(() => store.authenticate(body.username, body.password))
       if (!account || (!account.useHarness && !account.manageAccounts)) throw new RequestError(401, 'invalid-login')
-      const next = oauthContinuation(url, audience)
-      if (!account.manageAccounts && !next) throw new RequestError(403, 'mcp-login-only')
+      const resume = oauthContinuation(url, audience)
+      if (mcp && !account.useHarness) throw new RequestError(403, 'mcp-account-required')
+      if (!mcp && !account.manageAccounts) throw new RequestError(403, 'mcp-login-only')
       if (closed) throw new RequestError(503, 'unavailable')
       const nextToken = store.createLogin(account.id, audience, Date.now() + LOGIN_SECONDS * 1000)
       await revoke()
-      send(res, 303, '', { location: next || '/', 'set-cookie': cookie(nextToken, LOGIN_SECONDS) })
+      send(res, 303, '', { location: resume || (mcp ? AUTHORIZATION_PATH : '/'), 'set-cookie': cookie(nextToken, LOGIN_SECONDS) })
       return
     }
     if (!user) throw new RequestError(401, 'login-required')
@@ -155,46 +191,63 @@ export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, te
     }
     const listing = /^\/_xlx\/(users|roles)$/.exec(url.pathname)
     if (listing && req.method === 'GET') {
-      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
+      const kind = listing[1]
+      const roles = kind === 'roles'
+      const search = (url.searchParams.get('search') ?? '').trim()
       const after = url.searchParams.get('after') ?? ''
       const enabled = url.searchParams.get('enabled') ?? ''
       const limit = Number(url.searchParams.get('limit') ?? 10)
       if (
-        !/^[a-z0-9_-]{0,63}$/.test(search) ||
+        search.length > 63 ||
+        !(roles ? /^[\p{L}\p{M}\p{N} _-]*$/u : /^[a-zA-Z0-9_-]*$/).test(search) ||
         (after !== '' && !isKey(after)) ||
         !['', '0', '1'].includes(enabled) ||
         ![10, 20, 50].includes(limit) ||
-        (listing[1] === 'roles' && enabled !== '')
+        (roles && enabled !== '')
       )
         throw new RequestError(400, 'invalid-query')
-      const page = store.page(listing[1], { search, after, enabled, limit })
-      send(res, 200, listing[1] === 'roles' ? { ...page, teamMembers: teamMembers() } : page)
+      const page = store.page(kind, { search, after, enabled, limit })
+      send(res, 200, roles ? { ...page, teamMembers: teamMembers() } : page)
       return
     }
     if (url.pathname === '/_xlx/catalog' && req.method === 'GET') {
       send(res, 200, { ...store.list(), currentUser: user.username })
       return
     }
+    const storeResponse = await accountStores({
+      req, url, store, directory: storeDirectory, signal,
+      currentAdmin: () => {
+        const current = identity(req).user
+        return !closed && current?.manageAccounts ? current : undefined
+      },
+    })
+    if (storeResponse) {
+      if (!signal.aborted) send(res, storeResponse.status, storeResponse.body)
+      return
+    }
     const match = /^\/_xlx\/(users|roles)\/([a-z][a-z0-9_-]{0,62})$/.exec(url.pathname)
     if (req.method !== 'PUT' || !match) throw new RequestError(404, 'not-found')
+    const [, kind, name] = match
     const body = await readBody(req, 'application/json')
     if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new RequestError(400, 'invalid-body')
-    if (match[1] === 'roles') {
-      if (typeof body.useHarness !== 'boolean' || typeof body.manageAccounts !== 'boolean')
+    if (kind === 'roles') {
+      if (typeof body.useHarness !== 'boolean' || typeof body.manageAccounts !== 'boolean' ||
+        (body.displayName !== undefined && !isRoleDisplayName(body.displayName)) ||
+        (body.create !== undefined && typeof body.create !== 'boolean'))
         throw new RequestError(400, 'invalid-body')
-      if (body.teamMembers !== undefined && !(body.teamMembers === null && match[2] === ADMIN_ROLE) &&
+      if (body.teamMembers !== undefined && !(body.teamMembers === null && name === ADMIN_ROLE) &&
         (!Array.isArray(body.teamMembers) || body.teamMembers.length > MAX_TEAM_MEMBER_GRANTS ||
           body.teamMembers.some(id => typeof id !== 'string' || !TEAM_MEMBER_ID.test(id)) ||
           new Set(body.teamMembers).size !== body.teamMembers.length)) {
         throw new RequestError(400, 'invalid-body')
       }
-      store.saveRole(match[2], body)
+      store.saveRole(name, body)
     } else {
       if (
         typeof body.enabled !== 'boolean' ||
         !Array.isArray(body.roles) ||
         body.roles.length > 30 ||
-        body.roles.some((role) => !isKey(role)) ||
+        body.roles.some(role => !isKey(role)) ||
         new Set(body.roles).size !== body.roles.length ||
         (body.password !== undefined && !validPassword(body.password))
       )
@@ -202,7 +255,7 @@ export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, te
       const credential = body.password === undefined ? undefined : await derive(() => passwordRecord(body.password))
       // Password derivation yields; an administrator may have been revoked meanwhile.
       if (!identity(req).user?.manageAccounts || closed) throw new RequestError(403, 'forbidden')
-      store.saveUser(match[2], body, credential)
+      store.saveUser(name, body, credential)
     }
     await revoke()
     send(res, 200, { ok: true })
@@ -210,26 +263,36 @@ export function createAccountHttp({ store, revoke, secure, acceptsOAuthLogin, te
   return {
     identity,
     handle(req, res) {
-      const task = dispatch(req, res).catch((error) => {
+      const disconnect = new AbortController()
+      const onClose = () => disconnect.abort()
+      res.once('close', onClose)
+      const signal = AbortSignal.any([shutdown.signal, disconnect.signal])
+      const task = dispatch(req, res, signal).catch((error) => {
+        if (signal.aborted) {
+          if (!res.writableEnded) res.destroy()
+          return
+        }
         if (res.headersSent) {
           res.destroy()
           return
         }
         const known = error instanceof RequestError || error instanceof CatalogError
         const status = error instanceof RequestError ? error.status : known ? 400 : 500
-        if (req.method === 'POST' && req.url?.split('?')[0] === '/_xlx/login') {
+        const path = req.url?.split('?')[0]
+        if (req.method === 'POST' && isLoginPage(path)) {
           const next = oauthContinuation(new URL(req.url, 'http://localhost'), audienceOf(req))
-          showLogin(res, status, known ? error.message : 'operation-failed', next)
+          showLogin(res, { status, code: known ? error.message : 'operation-failed', mcp: path !== LOGIN_PATH || Boolean(next), next })
           return
         }
         send(res, status, { error: known ? error.message : 'operation-failed' })
-      })
+      }).finally(() => res.off('close', onClose))
       tasks.add(task)
       void task.finally(() => tasks.delete(task))
       return task
     },
     async close() {
       closed = true
+      shutdown.abort()
       await Promise.allSettled(tasks)
       attempts.clear()
     },

@@ -1,0 +1,8 @@
+{
+  "host": "8.134.18.169",
+  "port": 9030,
+  "database": "xlxdb_report",
+  "username": "readonly",
+  "passwordRef": "DSH_XLX_DORIS_PASSWORD",
+  "tls": false
+}

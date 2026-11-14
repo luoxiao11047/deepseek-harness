@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.2/xlx-auth-database-config/guide.md
+/:
+  en: 779e0a5ed1f384bd
+  zh: f37d739ae1437a3d
+/xlx-auth-store-directory-configuration:
+  en: 062f75bfaf8b27cf
+  zh: b37cf346f2baf753
+/xlx-auth-store-directory-configuration/change:
+  en: a5acd283161f0e78
+  zh: afe932791d42ee19
+/xlx-auth-store-directory-configuration/migration:
+  en: 7f8718dc9763c240
+  zh: 56b6598bb21dae8b

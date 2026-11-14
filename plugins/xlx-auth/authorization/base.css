@@ -1,0 +1,50 @@
+:root {
+  --primary: #fe7b09;
+  --border: #dcdfe6;
+  color: #606266;
+  font: 14px "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; }
+button, input { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button {
+  height: 32px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: white;
+  color: #606266;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover { color: var(--primary); border-color: #fbc899; background: #fff4e9; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.primary:hover { background: #ff963a; border-color: #ff963a; color: #fff; }
+input {
+  color: #606266;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 11px;
+  height: 32px;
+  outline: none;
+  min-width: 0;
+  background: #fff;
+}
+input::placeholder { color: #a8abb2; }
+h1 { font-size: 22px; font-weight: 500; color: #303133; margin: 0; }
+.text-button { color: var(--primary); border: 0; padding: 0; }
+.notice {
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 4px;
+  line-height: 1.7;
+  margin: 0 0 18px;
+  overflow-wrap: anywhere;
+}
+.error { background: #fef0f0; color: #972824; }
+.mode-switch .active { display: grid; place-items: center; height: 40px; border-radius: 24px; }
+.mode-switch.login-only { grid-template-columns: 1fr; }
+.mode-switch.login-only .active { background: #fff; color: #a44c00; }
+.confirmation-identity { overflow-wrap: anywhere; }

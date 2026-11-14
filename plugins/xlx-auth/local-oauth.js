@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import OAuth2Server from '@node-oauth/oauth2-server'
 import { readBody, readJson, sendJson } from './oauth-http.js'
 import { showConsent } from './consent-page.js'
+import { AUTHORIZATION_PATH } from './config.js'
 
 const PREFIX = '/_xlx_oauth'
 const AUTHORIZE = PREFIX + '/authorize'
@@ -145,13 +146,13 @@ export function createLocalOAuth(resource, accounts, clients) {
     }
     const login = accounts.browserAccess(req)
     if (req.method === 'GET') {
-      if (!login.signedIn) return redirect(res, '/_xlx/login?' + new URLSearchParams({ continue: AUTHORIZE + '?request=' + id }))
+      if (!login.signedIn) return redirect(res, AUTHORIZATION_PATH + '?' + new URLSearchParams({ continue: AUTHORIZE + '?request=' + id }))
       if (!login.account || (attempt.loginId && attempt.loginId !== login.loginId)) {
         return showConsent(res, 403, '当前 DSH 账号不能完成此授权。请使用有访问权限的账号重新发起连接。')
       }
       attempt.loginId = login.loginId
       const client = clients.get(resource.href, attempt.query.client_id)
-      return showConsent(res, 200, '允许后，此客户端可以在你的 DSH 工作区创建会话、发送消息和读取回复。', {
+      return showConsent(res, 200, '授权后，客户端可以在你的 DSH 工作区查看和创建会话、发送消息和读取回复。', {
         clientName: client.name,
         username: login.account.username,
         callback: new URL(attempt.query.redirect_uri),

@@ -54,6 +54,8 @@ export interface MemberDatabase {
   tls: boolean
   tables: string[]
   columns: Record<string, string[]>
+  /** Physical table to column containing the authorization directory's store ID. */
+  storeColumns?: Record<string, string>
   maxRows: number
   timeoutMs: number
   examples: SqlExample[]
@@ -95,6 +97,7 @@ export const capabilitiesSchema: z<MemberCapabilities> = z.object({
     username: text(), passwordRef: z.string().pattern(/^[A-Za-z_][A-Za-z0-9_]*$/).required(),
     tls: z.boolean().default(true), tables: z.array(sqlIdentifier()).default([]),
     columns: z.dict(z.array(sqlIdentifier()).max(TABLE_COLUMN_LIMIT), sqlIdentifier()).default({}),
+    storeColumns: z.dict(sqlIdentifier(), sqlIdentifier()).default({}),
     maxRows: z.number().step(1).min(1).max(1000).default(100),
     timeoutMs: z.number().step(1).min(1000).max(60000).default(10000),
     examples: z.array(sqlExampleSchema).default([]),
@@ -168,6 +171,11 @@ export const validateCapabilities = (value: MemberCapabilities): MemberCapabilit
     for (const [table, columns] of Object.entries(database.columns)) {
       if (!database.tables.includes(table)) throw new Error('Columns require a configured table')
       unique(columns.map(column => column.toLowerCase()))
+    }
+    for (const [table, column] of Object.entries(database.storeColumns ?? {})) {
+      if (!Object.hasOwn(database.columns, table) || !database.columns[table]?.includes(column)) {
+        throw new Error('Store ID fields must be approved columns of their table')
+      }
     }
   }
   return value
