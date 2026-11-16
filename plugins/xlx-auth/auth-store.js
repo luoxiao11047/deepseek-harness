@@ -99,6 +99,28 @@ const roleDisplayNameSchema = `
   CREATE INDEX roles_by_display_name ON roles(display_name COLLATE NOCASE);
   PRAGMA user_version = 6;
 `
+const USER_ROLE = 'user'
+const LEGACY_MEMBER_ROLE = 'member'
+
+function migrateDefaultUserRole(db) {
+  const hasRole = db.prepare('SELECT 1 FROM roles WHERE name = ?')
+  if (!hasRole.get(USER_ROLE)) {
+    if (hasRole.get(LEGACY_MEMBER_ROLE)) {
+      db.prepare(`
+        INSERT INTO roles (name, display_name, use_harness, manage_accounts, team_members)
+        SELECT ?, CASE WHEN display_name = name THEN ? ELSE display_name END, use_harness, manage_accounts, team_members
+        FROM roles WHERE name = ?
+      `).run(USER_ROLE, USER_ROLE, LEGACY_MEMBER_ROLE)
+      db.prepare('UPDATE user_roles SET role_name = ? WHERE role_name = ?').run(USER_ROLE, LEGACY_MEMBER_ROLE)
+      db.prepare('UPDATE role_store_grants SET role_name = ? WHERE role_name = ?').run(USER_ROLE, LEGACY_MEMBER_ROLE)
+      db.prepare('DELETE FROM roles WHERE name = ?').run(LEGACY_MEMBER_ROLE)
+    } else {
+      db.prepare('INSERT INTO roles (name, display_name, use_harness, manage_accounts) VALUES (?, ?, 1, 0)')
+        .run(USER_ROLE, USER_ROLE)
+    }
+  }
+  db.exec('PRAGMA user_version = 7')
+}
 
 function roleTeamMembers(role) {
   if (role.team_members !== null) return JSON.parse(role.team_members)
@@ -129,7 +151,7 @@ export async function passwordRecord(password) {
 }
 
 /**
- * Open and initialize the authorization database. Bootstrap only when the database has no accounts.
+ * Open the authorization database and bootstrap the administrator account when there are no accounts.
  * @param {object} config Database path and bootstrap username.
  * @returns {Promise<object>} Database operations and the close function.
  */
@@ -165,12 +187,13 @@ export async function openAuthStore(config) {
     transaction(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get()
       if (version === 0) db.exec(schema)
-      else if (![1, 2, 3, 4, 5, 6].includes(version)) throw new Error('xlx-auth: unsupported authorization database version')
+      else if (![1, 2, 3, 4, 5, 6, 7].includes(version)) throw new Error('xlx-auth: unsupported authorization database version')
       if (version < 2) db.exec(ownershipSchema)
       if (version < 3) db.exec(teamGrantsSchema)
       if (version < 4) db.exec(storeGrantsSchema)
       if (version < 5) db.exec(roleStoreGrantsSchema)
       if (version < 6) db.exec(roleDisplayNameSchema)
+      if (version < 7) migrateDefaultUserRole(db)
     })
     if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
       const password = process.env.DSH_XLX_BOOTSTRAP_PASSWORD
@@ -183,8 +206,8 @@ export async function openAuthStore(config) {
         const { lastInsertRowid } = db
           .prepare('INSERT INTO users (username, password_hash, password_salt, enabled) VALUES (?, ?, ?, 1)')
           .run(config.bootstrapUser, hash, salt)
-        db.prepare('INSERT INTO roles (name, display_name, use_harness, manage_accounts) VALUES (?, ?, 1, 1), (?, ?, 1, 0)').run(
-          ADMIN_ROLE, ADMIN_ROLE, 'member', 'member',
+        db.prepare('INSERT INTO roles (name, display_name, use_harness, manage_accounts) VALUES (?, ?, 1, 1)').run(
+          ADMIN_ROLE, ADMIN_ROLE,
         )
         db.prepare('INSERT INTO user_roles (user_id, role_name) VALUES (?, ?)').run(lastInsertRowid, ADMIN_ROLE)
       })
@@ -242,7 +265,15 @@ export async function openAuthStore(config) {
     GROUP BY store_id ORDER BY store_id LIMIT ?
   `)
   const enabledHarnessAccount = db.prepare(`
-    SELECT a.id, a.username FROM (${account}) a
+    SELECT a.id, a.username, (
+      a.manageAccounts
+      OR EXISTS (SELECT 1 FROM user_store_grants d WHERE d.user_id = a.id)
+      OR EXISTS (
+        SELECT 1 FROM user_roles ur JOIN role_store_grants r ON r.role_name = ur.role_name
+        WHERE ur.user_id = a.id
+      )
+    ) AS hasMcpStoreAccess
+    FROM (${account}) a
     WHERE a.username = ? AND a.enabled = 1 AND a.useHarness = 1
   `)
   const byLogin = db.prepare(`
@@ -287,6 +318,22 @@ export async function openAuthStore(config) {
       const owner = sessionOwner.get(sessionId)
       return Boolean(owner && ids.length && effectiveAccess.get(owner.user_id, JSON.stringify(ids)))
     },
+    businessRoles(userId) {
+      return ownedSessionRoles.all(userId, ADMIN_ROLE).map(role => ({
+        code: role.name, members: roleTeamMembers(role),
+      }))
+    },
+    sessionHasBusinessRole(sessionId, code, memberId) {
+      const owner = sessionOwner.get(sessionId)
+      return Boolean(owner && ownedSessionRoles.all(owner.user_id, ADMIN_ROLE)
+        .some(role => role.name === code && roleTeamMembers(role)?.includes(memberId)))
+    },
+    businessStores(userId, after, limit) {
+      return effectiveStores.all(userId, after, userId, after, limit)
+    },
+    canUseBusinessStores(userId, ids) {
+      return Boolean(ids.length && effectiveAccess.get(userId, JSON.stringify(ids)))
+    },
     storesForSession(sessionId, after) {
       const owner = sessionOwner.get(sessionId)
       const rows = owner ? effectiveStores.all(owner.user_id, after, owner.user_id, after, STORE_PAGE_SIZE + 1) : []
@@ -294,7 +341,8 @@ export async function openAuthStore(config) {
       return { items, next: rows.length > STORE_PAGE_SIZE ? items.at(-1).storeId : null }
     },
     enabledHarnessAccount(username) {
-      return enabledHarnessAccount.get(ADMIN_ROLE, username)
+      const user = enabledHarnessAccount.get(ADMIN_ROLE, username)
+      if (user) return { ...user, hasMcpStoreAccess: Boolean(user.hasMcpStoreAccess) }
     },
     workspace(userId) {
       return db.prepare('SELECT workspace_id AS id, directory FROM user_workspaces WHERE user_id = ?').get(userId)

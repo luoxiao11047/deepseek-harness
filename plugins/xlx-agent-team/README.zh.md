@@ -55,6 +55,8 @@ pnpm exec tsdown --cwd plugins/xlx-agent-team --config-loader native
 
 例如，确认实际字段后允许访问 `orders`，为“指定业务日期范围内的实付金额”配置 `SELECT SUM(paid_amount) AS total_amount FROM orders WHERE business_time >= ? AND business_time < ?`，并填写两个日期参数及金额存储单位。这是配置模板，不表示你的数据库具有这些字段。连接测试和查询错误显示在成员的工具结果中；编辑页保存时不会连接数据库。
 
+[XLX Auth 门店工具](../xlx-auth/oauth-mcp.js)为每个子智能体保存当次选中的门店。其数据库工具重新校验账号的角色和门店授权，拒绝查询选择范围外的门店。该子智能体可加载自己的已启用技能，并使用获批的数据库工具和门店目录数据。
+
 ### 服务器安装
 
 先按上述命令在本地构建插件，再生成可分发的安装包：

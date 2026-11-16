@@ -486,7 +486,7 @@ window.__ModuleLoader__.load({
                 kind,
                 name: row?.username ?? '',
                 enabled: row?.enabled ?? true,
-                roles: row?.roles ?? ['member'],
+                roles: row?.roles ?? [],
                 roleLabels: row?.roleLabels ?? {},
                 password: '',
                 isNew: !row,
@@ -524,7 +524,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'xlx-modal-body' },
-          h(Feedback, { state, t, retry: draft ? undefined : () => loadList(kind, data.requested) }),
+          h(Feedback, { state, t }),
           draft
             ? h(Editor, {
                 teamCatalog: data.teamMembers ?? [],
@@ -617,7 +617,7 @@ window.__ModuleLoader__.load({
                     t(users ? 'newUser' : 'newRole'),
                   ),
                 ),
-                h(Feedback, { state: data, t, retry: () => loadList(kind, data.requested) }),
+                h(Feedback, { state: data, t }),
                 h(
                   'div',
                   { className: 'xlx-table-scroll', 'aria-busy': data.loading },
@@ -987,7 +987,7 @@ window.__ModuleLoader__.load({
       .xlx-oauth-status{line-height:1.6;overflow-wrap:anywhere}
       @media(pointer:coarse){.xlx-oauth-modal-body input{font-size:16px}}
     `
-    function Feedback({ error, t, retry }) {
+    function OAuthFeedback({ error, t, retry }) {
       return h(
         'div',
         { className: 'xlx-oauth-status', role: 'status', 'aria-live': 'polite' },
@@ -1089,7 +1089,7 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'xlx-oauth-modal-body' },
           error
-            ? h(Feedback, { error, t, retry: !draft || error === 'mcpChanged' ? retry : undefined })
+            ? h(OAuthFeedback, { error, t, retry: !draft || error === 'mcpChanged' ? retry : undefined })
             : null,
           saved ? h('div', { role: 'status' }, t('mcpSaved')) : null,
           !draft && !error ? h('div', { role: 'status' }, t('loading')) : null,

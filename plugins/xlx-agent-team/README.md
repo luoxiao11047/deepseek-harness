@@ -55,6 +55,8 @@ For each business table, select its **Store ID column** from the approved column
 
 For example, approve `orders` only after verifying its actual columns, then configure a question such as “Total paid amount during a business-date range” with `SELECT SUM(paid_amount) AS total_amount FROM orders WHERE business_time >= ? AND business_time < ?`. Describe both date parameters and the stored amount unit; this is a template, not a claim about your database schema. Connection tests and query errors appear in the member's tool results; the editor does not connect to a database while saving.
 
+For requests from the [XLX Auth store tool](../xlx-auth/oauth-mcp.js), each child retains the selected stores for that request. Its database tool rechecks the account's role and store grants, and rejects store IDs outside that selection. Routed children can load their own enabled skills and use their approved database tool and directory data.
+
 ### Server installation
 
 Build the plugin locally with the commands above, then create the distributable archive:

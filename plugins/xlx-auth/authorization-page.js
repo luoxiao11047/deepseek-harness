@@ -11,8 +11,9 @@ const account = icon('M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 22v-3a8 6 0 0 1 16 0v
 const lock = icon('M4 10h16v12H4zM7 10V7a5 5 0 0 1 10 0v3')
 const eye = icon('M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z')
 const arrow = '<svg class="button-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>'
+const check = icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Zm-5 10 3 3 7-7')
 
-/** CSP permits the page's local styles, brand images and password visibility script. */
+/** CSP permits local styles, brand images and page scripts. */
 export const AUTHORIZATION_PAGE_CSP = ACCOUNT_PAGE_CSP + "; style-src-elem 'self'; img-src 'self'; script-src 'self'"
 
 /**
@@ -21,14 +22,15 @@ export const AUTHORIZATION_PAGE_CSP = ACCOUNT_PAGE_CSP + "; style-src-elem 'self
  */
 export function registerAuthorizationAssets(server) {
   const files = [
+    ['favicon.ico', 'image/vnd.microsoft.icon', '/favicon.ico'],
     ['authorization.css', 'text/css; charset=utf-8'],
     ['base.css', 'text/css; charset=utf-8'],
     ['password.js', 'text/javascript; charset=utf-8'],
     ['logo.png', 'image/png'],
     ['face-wash-bear-logo.png', 'image/png'],
-  ].map(([name, type]) => ({ name, type, body: readFileSync(new URL(name, assetRoot)) }))
-  const disposers = files.map(({ name, type, body }) => server.register({
-    kind: 'exact', path: assetPath + name,
+  ].map(([name, type, path = assetPath + name]) => ({ path, type, body: readFileSync(new URL(name, assetRoot)) }))
+  const disposers = files.map(({ path, type, body }) => server.register({
+    kind: 'exact', path,
     handler(req, res) {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { allow: 'GET, HEAD' }).end()
@@ -41,12 +43,15 @@ export function registerAuthorizationAssets(server) {
   return () => disposers.forEach(dispose => dispose())
 }
 
-function document(panel, confirmation = false) {
-  return page.replace(/{{(variant|panel|script)}}/g, (_, key) => {
-    if (key === 'panel') return panel
-    if (key === 'variant') return confirmation ? ' authorization-shell--confirmation' : ''
-    return confirmation ? '' : `<script defer src="${assetPath}password.js"></script>`
-  })
+function document(panel, { login = false, script, callback } = {}) {
+  const slots = {
+    panel,
+    variant: login ? '' : ' authorization-shell--confirmation',
+    introduction: login ? '<p>登录洗脸熊授权中心，完成账号授权</p>' : '',
+    script: script ? `<script defer src="${assetPath}${script}"></script>` : '',
+    refresh: callback ? `<meta http-equiv="refresh" content="0; url=${escapeHtml(callback.href)}">` : '',
+  }
+  return page.replace(/{{(variant|introduction|panel|script|refresh)}}/g, (_, key) => slots[key])
 }
 
 /**
@@ -77,20 +82,18 @@ export function authorizationLogin(query, error) {
       <button class="submit-button primary" type="submit"><span>登录</span>${arrow}</button>
     </form>
     <div class="account-note">${lock}应用分别管理你的数据访问权限</div>
-  </section>`)
+  </section>`, { login: true, script: 'password.js' })
 }
 
 /**
- * @param {{username?: string, clientName?: string, callback?: URL, message: string, error?: boolean}} details Authorization account or request status.
+ * @param {{username?: string, callback?: URL, message?: string, error?: boolean}} details Authorization account or request status.
  * @returns {string} Confirmation document with available actions.
  */
-export function authorizationConfirmation({ username, clientName, callback, message, error }) {
+export function authorizationConfirmation({ username, callback, message, error }) {
   const identity = username ? `<div class="confirmation-account">
     <span class="confirmation-avatar">${account}</span>
     <div class="confirmation-identity">
       <strong>${escapeHtml(username)}</strong>
-      ${clientName ? `<span>MCP 客户端 <span>${escapeHtml(clientName)}</span></span>` : ''}
-      ${callback ? `<span>回调地址 <span>${escapeHtml(callback.href)}</span></span>` : ''}
     </div>
   </div>` : ''
   const actions = callback ? `<form method="post">
@@ -105,8 +108,21 @@ export function authorizationConfirmation({ username, clientName, callback, mess
       <div class="confirmation-symbol">${lock}</div>
       <h2>${error ? '无法完成授权' : '确认授权'}</h2>
       ${identity}
-      <p class="authorization-client${error ? ' notice error' : ''}"${error ? ' role="alert"' : ''}>${escapeHtml(message)}</p>
+      ${message ? `<p class="authorization-client${error ? ' notice error' : ''}"${error ? ' role="alert"' : ''}>${escapeHtml(message)}</p>` : ''}
       ${actions}
     </div>
-  </section>`, true)
+  </section>`)
+}
+
+/**
+ * @param {URL} callback Validated client callback with the issued OAuth response parameters.
+ * @returns {string} Success document that sends the OAuth response to the client.
+ */
+export function authorizationSuccess(callback) {
+  return document(`<section class="account-panel connected-panel">
+    <div class="authorization-confirmation">
+      <div class="confirmation-symbol confirmation-symbol--success" aria-hidden="true">${check}</div>
+      <h2>授权成功</h2>
+    </div>
+  </section>`, { callback })
 }

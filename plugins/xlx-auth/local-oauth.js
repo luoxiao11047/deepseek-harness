@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import OAuth2Server from '@node-oauth/oauth2-server'
 import { readBody, readJson, sendJson } from './oauth-http.js'
-import { showConsent } from './consent-page.js'
+import { showConsent, showConsentSuccess } from './consent-page.js'
 import { AUTHORIZATION_PATH } from './config.js'
 
 const PREFIX = '/_xlx_oauth'
@@ -148,12 +148,10 @@ export function createLocalOAuth(resource, accounts, clients) {
     if (req.method === 'GET') {
       if (!login.signedIn) return redirect(res, AUTHORIZATION_PATH + '?' + new URLSearchParams({ continue: AUTHORIZE + '?request=' + id }))
       if (!login.account || (attempt.loginId && attempt.loginId !== login.loginId)) {
-        return showConsent(res, 403, '当前 DSH 账号不能完成此授权。请使用有访问权限的账号重新发起连接。')
+        return showConsent(res, 403, '当前账号无法完成授权，请使用有访问权限的账号重新连接。')
       }
       attempt.loginId = login.loginId
-      const client = clients.get(resource.href, attempt.query.client_id)
-      return showConsent(res, 200, '授权后，客户端可以在你的 DSH 工作区查看和创建会话、发送消息和读取回复。', {
-        clientName: client.name,
+      return showConsent(res, 200, undefined, {
         username: login.account.username,
         callback: new URL(attempt.query.redirect_uri),
       })
@@ -172,14 +170,16 @@ export function createLocalOAuth(resource, accounts, clients) {
       body: { allowed: form.decision === 'allow' ? 'true' : 'false' },
     })
     const response = new OAuth2Server.Response()
+    let granted = false
     try {
       await oauth.authorize(request, response, { authenticateHandler: { handle: () => current.account } })
+      granted = true
     } catch (error) {
       if (error.name !== 'access_denied') return showConsent(res, 400, '无法完成授权，请回到客户端重试。')
     }
     const callback = new URL(response.get('location'))
     callback.searchParams.set('iss', resource.origin)
-    return redirect(res, callback.href)
+    return granted ? showConsentSuccess(res, callback) : redirect(res, callback.href)
   }
 
   async function dispatch(req, res) {

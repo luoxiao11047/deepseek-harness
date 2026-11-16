@@ -1,0 +1,27 @@
+name: dsh
+services:
+  web:
+    container_name: dsh
+    build:
+      context: .
+      args:
+        DSH_CLIENT_COMMIT_HASH: ${DSH_CLIENT_COMMIT_HASH:?Set DSH_CLIENT_COMMIT_HASH to the source Git commit}
+        DSH_NODE_IMAGE: ${DSH_NODE_IMAGE:-node:24-bookworm}
+        DSH_DEBIAN_MIRROR: ${DSH_DEBIAN_MIRROR:-https://deb.debian.org}
+    image: ${DSH_IMAGE:-dsh}
+    init: true
+    restart: unless-stopped
+    environment:
+      DSH_WEB_TRUSTED_HOST: ${DSH_WEB_TRUSTED_HOST:-localhost:3080}
+      DSH_WEB_PUBLIC_URL: ${DSH_WEB_PUBLIC_URL:-}
+      DSH_WEB_TLS_CERT: ${DSH_WEB_TLS_CERT:-}
+      DSH_WEB_TLS_KEY: ${DSH_WEB_TLS_KEY:-}
+    ports:
+      - "${DSH_BIND_ADDRESS:-127.0.0.1}:${DSH_WEB_PORT:-3080}:3080"
+    volumes:
+      - type: bind
+        source: ${DSH_DATA_DIR:-/data/deepseek-harness}
+        target: /data
+        bind:
+          create_host_path: false
+    stop_grace_period: 45s

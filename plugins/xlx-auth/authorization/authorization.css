@@ -280,16 +280,14 @@
   font-size: 13px;
   line-height: 1.6;
 }
-.authorization-return {
-  display: inline-block;
-  margin-top: 12px;
-  color: var(--brand-primary);
-}
 .connected-panel .authorization-confirmation h2 {
   margin: 0 0 26px;
   font-size: 25px;
   font-weight: 600;
   letter-spacing: 1px;
+}
+.connected-panel .confirmation-symbol--success + h2 {
+  margin-bottom: 0;
 }
 .confirmation-account {
   display: flex;
@@ -312,20 +310,12 @@
   background: var(--el-color-primary-light-9);
 }
 .confirmation-identity {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
   min-width: 0;
 }
 .confirmation-identity strong {
   font-size: 17px;
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-.confirmation-identity span {
-  color: #9a8778;
-  font-size: 12px;
-  line-height: 1.5;
 }
 .authorization-confirmation .submit-button {
   min-height: 48px;
@@ -602,25 +592,10 @@
   font-size: 12px;
   height: 28px;
 }
-.confirmation-identity > span {
-  overflow-wrap: anywhere;
-}
-.confirmation-identity > span > span {
-  font: inherit;
-  color: inherit;
-}
-.authorization-return {
-  text-decoration: none;
-}
 .authorization-shell[aria-busy='true'] {
   cursor: progress;
 }
 :focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 3px;
-}
-
-#return-dialog-message {
-  padding: 10px 24px 16px;
-  line-height: 1.8;
 }

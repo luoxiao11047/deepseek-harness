@@ -26,7 +26,7 @@ const active = "f.data_id IS NOT NULL AND f.data_id <> '' AND (f.state IS NULL O
 const directoryColumns = 'f.id, f.data_id, f.franchisee_name, f.address, f.franchisee_code'
 const details = `
   , latest AS (
-    SELECT e.franchisee_id, e.cashier_system_name,
+    SELECT e.franchisee_id, e.cashier_system_name, e.store_operation_status, e.store_type,
       ROW_NUMBER() OVER (
         PARTITION BY e.franchisee_id ORDER BY COALESCE(e.update_time, e.create_time) DESC, e.id DESC
       ) AS row_num
@@ -34,7 +34,8 @@ const details = `
     JOIN candidates c ON c.id = e.franchisee_id
   )
   SELECT c.id AS cursorId, c.data_id AS storeId, l.cashier_system_name AS storeName,
-    c.franchisee_name AS franchiseeName, c.address, c.franchisee_code AS storeCode
+    c.franchisee_name AS franchiseeName, c.address, c.franchisee_code AS storeCode,
+    l.store_operation_status AS operationStatus, l.store_type AS storeType
   FROM candidates c LEFT JOIN latest l ON l.franchisee_id = c.id AND l.row_num = 1
   ORDER BY c.id
 `
@@ -45,6 +46,12 @@ const displayStore = ({ storeId: id, storeName, franchiseeName, address, storeCo
   franchiseeName: franchiseeName ?? '',
   address: address ?? '',
   storeCode: String(storeCode ?? ''),
+})
+
+const businessStore = row => ({
+  ...displayStore(row),
+  operationStatus: row.operationStatus ?? null,
+  storeType: row.storeType ?? null,
 })
 
 /**
@@ -110,7 +117,7 @@ export function createStoreDirectory(raw, resolveCredential) {
         )${details}
       `, [EXITED_STORE_STATE, ...ids], signal)
       if (result.error) return result
-      const items = result.rows.map(displayStore)
+      const items = result.rows.map(businessStore)
       const found = new Set(items.map(item => item.storeId))
       return items.length === ids.length && ids.every(id => found.has(id))
         ? { items } : { error: 'store-unavailable' }

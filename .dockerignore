@@ -1,0 +1,17 @@
+.git
+.idea
+.artifacts
+.dsh-build
+deploy/docker/.env
+data
+**/.env
+**/.env.*
+**/.credentials.yaml
+**/node_modules
+**/lib
+**/dist
+**/*.tsbuildinfo
+**/*.sqlite*
+plugins/xlx-auth/database.json
+native/system/packages/*/bin
+native/system/test/bin

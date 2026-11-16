@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write deploy/docker/README.md
+/deploy-dsh-with-docker:
+  en: 5668493f2d8cc88c
+  zh: efb0f2969a3b3cd7
+/deploy-dsh-with-docker/first-start:
+  en: bac022708782dcd3
+  zh: b24432a9e4fa5f6b
+/deploy-dsh-with-docker/data-and-upgrades:
+  en: 0f6c17ed2d2e5759
+  zh: d52245c0dbd10c46

@@ -16,7 +16,17 @@ import { installDatabaseTools, prepareRead } from './database.ts'
 import { MEMBER_ID_PATTERN } from './types.ts'
 
 const SNAPSHOT_PREFIX = 'xlx-team-'
-type AcceptedMember = MemberCapabilities & { memberId?: string }
+const storeScopeSchema = z.array(z.strictObject({
+  storeId: z.string().trim().min(1).max(50),
+  storeName: z.string(),
+  storeCode: z.string(),
+  address: z.string(),
+  operationStatus: z.string().nullable(),
+  storeType: z.string().nullable(),
+})).min(1).max(100)
+/** Directory fields and authorized store identifiers captured for one business task. */
+export type StoreScope = z.infer<typeof storeScopeSchema>
+type AcceptedMember = MemberCapabilities & { memberId?: string; stores?: StoreScope }
 const snapshots = defineDomain({
   name: 'xlx_team_capabilities', version: 1, layout: 'per-record',
   tables: { members: domainTable<SessionId, AcceptedMember>(z.unknown().transform(raw => {
@@ -24,14 +34,19 @@ const snapshots = defineDomain({
     const memberId = raw && typeof raw === 'object' && 'memberId' in raw ? raw.memberId : undefined
     if (memberId === undefined) return capabilities
     if (typeof memberId !== 'string' || !MEMBER_ID_PATTERN.test(memberId)) throw new Error('Invalid saved team member identifier')
-    return { ...capabilities, memberId }
+    const stores = raw && typeof raw === 'object' && 'stores' in raw ? storeScopeSchema.parse(raw.stores) : undefined
+    return { ...capabilities, memberId, ...(stores ? { stores } : {}) }
   })) },
 })
 
 interface MemberRuntime {
-  admit(memberId: string, value: unknown): Promise<SessionId>
+  admit(memberId: string, value: unknown, stores?: StoreScope): Promise<SessionId>
   /** Returns null for legacy team children and undefined for other children. */
   memberOf(childId: SessionId): string | null | undefined
+  /** Returns the saved store selection for a routed child. */
+  storeScopeOf(childId: SessionId): StoreScope | undefined
+  /** Checks whether the routed child owns the named enabled skill. */
+  hasStoreSkill(childId: SessionId, name: string): boolean
 }
 
 /**
@@ -110,10 +125,10 @@ export const installPublicSkills = async (ctx: Context, bundles: Volatile<Member
 }
 
 const applyMember = async (
-  ctx: Context, config: MemberCapabilities, accounts: () => Context['xlxProjectAccounts'] | undefined,
+  ctx: Context, config: AcceptedMember, accounts: () => Context['xlxProjectAccounts'] | undefined,
 ): Promise<void> => {
   await mountSkillBundles(ctx, 'xlx-team', config.skills)
-  for (const server of config.mcp.filter(item => item.enabled)) {
+  for (const server of config.stores ? [] : config.mcp.filter(item => item.enabled)) {
     await ctx.plugin(McpClient, {
       serverName: server.name,
       ...server.transport === 'stdio' ? { transport: 'stdio', command: server.command, args: server.args, env: parseStringMap(server.env), cwd: server.cwd } : { transport: 'streamable-http', url: server.url, headers: parseStringMap(server.headers) },
@@ -121,7 +136,23 @@ const applyMember = async (
       startupTimeoutMs: server.timeoutMs, toolCallTimeoutMs: server.timeoutMs,
     })
   }
-  installDatabaseTools(ctx, config.databases.filter(item => item.enabled), accounts)
+  installDatabaseTools(ctx, config.databases.filter(item => item.enabled), () => {
+    const current = accounts()
+    const stores = config.stores
+    if (!current || !stores) return current
+    const allowed = new Set(stores.map(item => item.storeId))
+    const stillAuthorized = (id: SessionId) => Boolean(config.memberId && current.canUseStoreAssistant?.(id, config.memberId) &&
+      current.canAccessStores(id, [...allowed]))
+    return {
+      canAccessStores: (id, requested) => requested.every(store => allowed.has(store)) && stillAuthorized(id),
+      storesForSession: (id, after) => ({
+        items: stillAuthorized(id) ? stores.filter(store => store.storeId > after).map(({ storeId, storeName }) => ({
+          storeId, storeName,
+        })) : [],
+        next: null,
+      }),
+    }
+  })
 }
 
 /**
@@ -148,17 +179,24 @@ export const createMemberRuntime = async (
     }, accepted)
   })
   return {
-    async admit(memberId, value) {
+    async admit(memberId, value, stores) {
       const accepted = validateCapabilities(parseCapabilities(structuredClone(value)))
       for (const database of accepted.databases) for (const example of database.examples) {
         if (prepareRead(example.sql, database).parameters !== example.parameters.length) throw new Error('SQL example parameter descriptions must match its ? placeholders')
       }
       const id = brandString<SessionId>(`${SNAPSHOT_PREFIX}${randomUUID()}`)
-      await table.put(id, { ...accepted, memberId })
+      await table.put(id, { ...accepted, memberId, ...(stores ? { stores } : {}) })
       return id
     },
     memberOf(childId) {
       return childId.startsWith(SNAPSHOT_PREFIX) ? table.get(childId)?.memberId ?? null : undefined
+    },
+    storeScopeOf(childId) {
+      return childId.startsWith(SNAPSHOT_PREFIX) ? table.get(childId)?.stores : undefined
+    },
+    hasStoreSkill(childId, name) {
+      const saved = table.get(childId)
+      return Boolean(saved?.stores && saved.skills.some(skill => skill.enabled && skill.name === name))
     },
   }
 }

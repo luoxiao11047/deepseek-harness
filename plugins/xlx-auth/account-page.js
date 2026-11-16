@@ -3,18 +3,18 @@
 const styles = `
   :root {
     color-scheme: light dark;
-    --page: light-dark(#fff9f4, #1b1512);
-    --glow: light-dark(#ffe3cd, #372217);
+    --page: light-dark(#fffaf6, #1b1512);
+    --glow: light-dark(#ffe5cc, #372217);
     --surface: light-dark(#fff, #231c18);
-    --tint: light-dark(#fff1e5, #30221a);
+    --tint: light-dark(#fef1e6, #30221a);
     --ink: light-dark(#33251e, #fff2e7);
     --muted: light-dark(#70584b, #cdb4a3);
     --line: light-dark(#e9d8cd, #574136);
     --input-line: light-dark(#aa8f80, #9b7967);
-    --accent: light-dark(#993806, #ffad7d);
-    --action: light-dark(#a63c08, #ffad7d);
-    --action-hover: light-dark(#853006, #ffc39f);
-    --on-action: light-dark(#fff, #321506);
+    --accent: light-dark(#ac4d00, #fe7b09);
+    --action: #fe7b09;
+    --action-hover: #ff963a;
+    --on-action: #321506;
     --error: light-dark(#982821, #ffb4ab);
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -47,6 +47,7 @@ const styles = `
     border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); font: inherit;
   }
   input { inline-size: 100%; border-color: var(--input-line); }
+  input:focus { border-color: var(--action); }
   button { cursor: pointer; }
   button:hover { background: var(--tint); }
   .primary { border-color: transparent; background: var(--action); color: var(--on-action); font-weight: 500; }

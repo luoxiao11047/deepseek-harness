@@ -10,6 +10,7 @@ import { installOAuth } from './oauth.js'
 import { createStoreDirectory } from './store-directory.js'
 import { AUTHORIZATION_PATH } from './config.js'
 import { registerAuthorizationAssets } from './authorization-page.js'
+import { createStoreAssistant } from './store-assistant.js'
 
 export const name = 'xlx-auth'
 export const inject = ['webServer', 'connection', 'remoteAccess', 'workspaceRegistry', 'typertGateway', 'credentials']
@@ -67,6 +68,10 @@ export async function apply(ctx, options) {
   }
   let oauth
   let teamCatalog
+  let storeTeam
+  const runStoreAssistant = createStoreAssistant(config.storeAssistants, {
+    store, directory: storeDirectory, getTeam: () => storeTeam,
+  })
   const http = createAccountHttp({
     store, revoke, storeDirectory, secure: ctx.webServer.protocol === 'https:',
     acceptsOAuthLogin: (audience, requestId) => oauth?.acceptsLogin(audience, requestId) ?? false,
@@ -121,7 +126,22 @@ export async function apply(ctx, options) {
       teamCatalog = read
       return () => { teamCatalog = undefined }
     },
-    teamMemberIdsForSession: id => store.teamMemberIdsForSession(id),
+    registerStoreTeam(team) {
+      if (storeTeam) throw new Error('xlx-auth: a store assistant runner is already registered')
+      storeTeam = team
+      return () => { storeTeam = undefined }
+    },
+    isStoreAssistant: id => Object.values(config.storeAssistants ?? {}).includes(id),
+    canUseStoreAssistant: (sessionId, memberId) => Object.entries(config.storeAssistants ?? {}).some(([code, id]) =>
+      id === memberId && store.sessionHasBusinessRole(sessionId, code, id)),
+    runStoreAssistant,
+    teamMemberIdsForSession: id => {
+      const granted = store.teamMemberIdsForSession(id)
+      const reserved = Object.values(config.storeAssistants ?? {})
+      if (!reserved.length) return granted
+      const memberIds = granted ?? teamCatalog?.().map(member => member.id) ?? []
+      return new Set([...memberIds].filter(memberId => !reserved.includes(memberId)))
+    },
     canAccessStores: (id, storeIds) => store.canAccessStores(id, storeIds),
     storesForSession: (id, after) => store.storesForSession(id, after),
     browserAccess(request) {

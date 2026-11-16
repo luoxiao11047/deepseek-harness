@@ -2,6 +2,7 @@
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import { parentAgentOptionsForDelegation } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-agent-team'
 import type {} from '@deepseek-ai/dsh-llm'
@@ -9,16 +10,23 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import { MEMBER_ID_PATTERN } from './types.ts'
 import type { TeamSettings } from './types.ts'
 import { capabilitiesSchema, skillBundlesSchema, type MemberSkill } from './capabilities.ts'
-import { createMemberRuntime, installPublicSkills, validatePublicSkills } from './member-runtime.ts'
+import { createMemberRuntime, installPublicSkills, validatePublicSkills, type StoreScope } from './member-runtime.ts'
 import { installDatabaseCatalog } from './database-catalog.ts'
 
 /** Cordis entry identity and settings namespace. */
 export const name = 'xlx-agent-team'
 /** Existing services own child execution, task persistence, and model resolution. */
-export const inject = ['tools', 'systemPrompt', 'subagents', 'agentTeams', 'llm', 'storageDomain', 'skills']
+export const inject = ['tools', 'systemPrompt', 'subagents', 'agentTeams', 'agents', 'llm', 'storageDomain', 'skills']
 
 type TeamCatalog = readonly { id: string; name: string; enabled: boolean }[]
 type SessionTeamGrants = (id: SessionId) => ReadonlySet<string> | null
+type StoreAssistantRun = {
+  sessionId: SessionId
+  memberId: string
+  question: string
+  stores: StoreScope
+  signal: AbortSignal
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -26,6 +34,12 @@ declare module '@deepseek-ai/cordis' {
     xlxProjectAccounts: {
       /** Returns a disposer for the live catalog reader. */
       registerTeamCatalog(read: () => TeamCatalog): () => void
+      /** Registers the runner for server-selected store tasks. */
+      registerStoreTeam?(team: { members(): TeamCatalog; run(input: StoreAssistantRun): Promise<string | undefined> }): () => void
+      /** Checks which members are reserved for the store business entry point. */
+      isStoreAssistant?(id: string): boolean
+      /** Checks the session owner still has the role grant for this reserved member. */
+      canUseStoreAssistant?(sessionId: SessionId, memberId: string): boolean
       /** Returns null when the session may use every configured member. */
       teamMemberIdsForSession: SessionTeamGrants
       /** Checks every requested store against the session owner's current grants. */
@@ -89,26 +103,104 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
   installDatabaseCatalog(ctx, () => config.members.get(), publicSkillsReady)
   const configuredMembers = () => Object.entries(config.members.get()).map(([id, member]) => ({ id, ...member }))
   let grants: SessionTeamGrants = () => null
-  const denied = new Set<string>()
+  const enabledMembers = (agent: Agent) => {
+    if (!config.enabled.get() || ctx.subagents.rootOf(agent) !== agent) return []
+    return configuredMembers().filter(member => member.enabled)
+  }
+  const isStoreAssistant = (id: string) => projectAccounts?.isStoreAssistant?.(id) === true
+  const members = (agent: Agent) => {
+    const allowed = grants(agent.id)
+    return enabledMembers(agent).filter(member => !isStoreAssistant(member.id) && (allowed === null || allowed.has(member.id)))
+  }
+  const available = (agent: Parameters<typeof ctx.subagents.rootOf>[0]) => members(agent).length > 0
+  type ConfiguredMember = ReturnType<typeof configuredMembers>[number]
+  type Assignment = { description: string; prompt: string }
+  const startMember = async (
+    parent: Agent, member: ConfiguredMember, args: Assignment, signal: AbortSignal, stores?: StoreScope,
+  ) => {
+    const provider = ctx.subagents.getProvider('spawn')
+    if (!provider?.prepareContinuable) throw new Error('The spawn subagent provider must be enabled to use the configured team')
+    const agentOptions = member.provider
+      ? { provider: member.provider, model: member.model, reasoningEffort: undefined }
+      : undefined
+    const parentOptions = parentAgentOptionsForDelegation(parent)
+    const selectedProvider = agentOptions?.provider ?? parentOptions.provider
+    const selectedModel = agentOptions?.model ?? parentOptions.model
+    if (!selectedProvider || !selectedModel) throw new Error('Choose a model for the lead or this teammate before delegating')
+    const requireCurrentMember = () => {
+      signal.throwIfAborted()
+      const available = stores ? enabledMembers(parent) : members(parent)
+      if (!available.some(candidate => candidate.id === member.id && JSON.stringify(candidate) === JSON.stringify(member)) ||
+        (stores && (!projectAccounts?.canUseStoreAssistant?.(parent.id, member.id) ||
+          !projectAccounts.canAccessStores(parent.id, stores.map(item => item.storeId))))) {
+        throw new Error('The teammate or store authorization changed')
+      }
+    }
+    requireCurrentMember()
+    await ctx.llm.resolveCallConfig({
+      provider: selectedProvider, model: selectedModel,
+      ...!agentOptions && parentOptions.reasoningEffort ? { reasoningEffort: parentOptions.reasoningEffort } : {},
+    }, signal)
+    requireCurrentMember()
+    if (!stores) await ctx.agentTeams.setEnabled(parent, true, signal)
+    requireCurrentMember()
+    const maxDepth = ctx.subagents.resolveMaxDepth()
+    const childId = await runtime.admit(member.id, member.capabilities ?? { mcp: [], skills: [], databases: [] }, stores)
+    requireCurrentMember()
+    return ctx.subagents.startActivation({
+      provider: 'spawn', parent, childId, label: `${member.name} · ${args.description}`,
+      prompt: [{ type: 'text', text: `Team member: ${member.name}\n\nResponsibilities:\n${member.instructions}\n\nAssigned task:\n${args.prompt}` }],
+      ...agentOptions ? { agentOptions } : {},
+      ...maxDepth === undefined ? {} : { maxDepth },
+      signal, delivery: stores ? 'caller' : 'parent',
+    })
+  }
+
   ctx.inject(['xlxProjectAccounts'], (accountCtx) => {
     accountCtx.effect(() => {
       const accounts = accountCtx.xlxProjectAccounts
-      const dispose = accounts.registerTeamCatalog(() => configuredMembers().map(({ id, name, enabled }) => ({ id, name, enabled })))
+      const catalog = () => configuredMembers().map(({ id, name, enabled }) => ({ id, name, enabled }))
+      const disposeCatalog = accounts.registerTeamCatalog(catalog)
+      const disposeStoreTeam = accounts.registerStoreTeam?.({
+        members: () => config.enabled.get() ? catalog() : [],
+        async run({ sessionId, memberId, question, stores, signal }) {
+          const parent = ctx.agents.get(sessionId)
+          const member = parent && enabledMembers(parent).find(candidate => candidate.id === memberId)
+          if (!parent || !member) return undefined
+          const activation = await startMember(parent, member, {
+            description: 'Store business request',
+            prompt: [
+              'Answer only for the selected stores. Cite the store names and the date range when applicable.',
+              'Use supplied store directory data or approved database results. If the requested data is unavailable, say so.',
+              `Selected stores: ${JSON.stringify(stores)}`,
+              `User question: ${question}`,
+            ].join('\n\n'),
+          }, signal, stores)
+          const stop = () => { void activation.dispose().catch(error => ctx.logger.error('Could not stop store assistant', error)) }
+          signal.addEventListener('abort', stop, { once: true })
+          try {
+            signal.throwIfAborted()
+            const result = await activation.result
+            signal.throwIfAborted()
+            return result.stopReason === 'completed'
+              ? result.output.flatMap(part => part.type === 'text' ? [part.text] : []).join('').trim() || undefined
+              : undefined
+          } finally {
+            signal.removeEventListener('abort', stop)
+            await activation.dispose()
+          }
+        },
+      })
       projectAccounts = accounts
       grants = id => accounts.teamMemberIdsForSession(id)
       return () => {
         projectAccounts = undefined
-        grants = () => denied
-        dispose()
+        grants = () => new Set()
+        disposeStoreTeam?.()
+        disposeCatalog()
       }
     }, 'xlx-agent-team: project member grants')
   })
-  const members = (agent: Parameters<typeof ctx.subagents.rootOf>[0]) => {
-    if (!config.enabled.get() || ctx.subagents.rootOf(agent) !== agent) return []
-    const allowed = grants(agent.id)
-    return configuredMembers().filter(member => member.enabled && (allowed === null || allowed.has(member.id)))
-  }
-  const available = (agent: Parameters<typeof ctx.subagents.rootOf>[0]) => members(agent).length > 0
 
   const roster = defineTool({
     name: 'team_members',
@@ -174,38 +266,7 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
       const member = members(parent).find(candidate => candidate.id === args.member)
       if (!member) throw new Error('This teammate is unavailable. Read team_members again before delegating.')
       if (!args.prompt.trim() || !args.description.trim()) throw new Error('The teammate task and description are required')
-      const provider = ctx.subagents.getProvider('spawn')
-      if (!provider?.prepareContinuable) throw new Error('The spawn subagent provider must be enabled to use the configured team')
-      const agentOptions = member.provider
-        ? { provider: member.provider, model: member.model, reasoningEffort: undefined }
-        : undefined
-      const parentOptions = parentAgentOptionsForDelegation(parent)
-      const selectedProvider = agentOptions?.provider ?? parentOptions.provider
-      const selectedModel = agentOptions?.model ?? parentOptions.model
-      if (!selectedProvider || !selectedModel) throw new Error('Choose a model for the lead or this teammate before delegating')
-      await ctx.llm.resolveCallConfig({
-        provider: selectedProvider, model: selectedModel,
-        ...!agentOptions && parentOptions.reasoningEffort ? { reasoningEffort: parentOptions.reasoningEffort } : {},
-      }, exec.signal)
-      const requireCurrentMember = () => {
-        exec.signal.throwIfAborted()
-        if (!members(parent).some(candidate => candidate.id === member.id && JSON.stringify(candidate) === JSON.stringify(member))) {
-          throw new Error('The teammate configuration changed. Read team_members and retry the delegation.')
-        }
-      }
-      requireCurrentMember()
-      await ctx.agentTeams.setEnabled(parent, true, exec.signal)
-      requireCurrentMember()
-      const maxDepth = ctx.subagents.resolveMaxDepth()
-      const childId = await runtime.admit(member.id, member.capabilities ?? { mcp: [], skills: [], databases: [] })
-      requireCurrentMember()
-      const activation = await ctx.subagents.startActivation({
-        provider: 'spawn', parent, childId, label: `${member.name} · ${args.description}`,
-        prompt: [{ type: 'text', text: `Team member: ${member.name}\n\nResponsibilities:\n${member.instructions}\n\nAssigned task:\n${args.prompt}` }],
-        ...agentOptions ? { agentOptions } : {},
-        ...maxDepth === undefined ? {} : { maxDepth },
-        signal: exec.signal, delivery: 'parent',
-      })
+      const activation = await startMember(parent, member, args, exec.signal)
       return { kind: 'activation' as const, name: activation.name, member: member.id }
     },
   })
@@ -214,14 +275,23 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
   ctx.effect(() => ctx.tools.register(delegate, { when: ({ agent }) => available(agent) }), 'xlx-agent-team: delegation')
   ctx.on('tools/pre-execute', async (exec, next) => {
     const { agent, arguments: args } = exec
+    if (agent && runtime.storeScopeOf(agent.id) && exec.name !== 'team_database') {
+      if (exec.name === 'skill' && args && typeof args === 'object' && 'name' in args &&
+        typeof args.name === 'string' && runtime.hasStoreSkill(agent.id, args.name)) return next()
+      return {
+        kind: 'deny', reason: 'Use the store assistant’s own skills or its approved database tool.',
+        info: { name: 'StoreToolAccessError', code: 'STORE_TOOL_NOT_AUTHORIZED' },
+      }
+    }
     if (exec.name !== 'send_message' || !agent || !args || typeof args !== 'object' ||
       !('agent' in args) || typeof args.agent !== 'string') return next()
     const root = ctx.subagents.rootOf(agent)
-    if (grants(root.id) === null) return next()
     const childId = await ctx.subagents.resolveName(agent, args.agent, exec.signal)
     const memberId = runtime.memberOf(childId)
     const allowed = grants(root.id)
-    if (memberId !== undefined && allowed !== null && (memberId === null || !allowed.has(memberId))) {
+    if (runtime.storeScopeOf(childId) ||
+      (typeof memberId === 'string' && isStoreAssistant(memberId)) ||
+      (memberId !== undefined && allowed !== null && (memberId === null || !allowed.has(memberId)))) {
       return {
         kind: 'deny', reason: 'This teammate is unavailable for this session. Read team_members for available teammates.',
         info: { name: 'TeamMemberAccessError', code: 'TEAM_MEMBER_NOT_AUTHORIZED' },

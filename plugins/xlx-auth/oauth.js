@@ -21,6 +21,7 @@ export async function installOAuth(ctx, accounts, initialResource) {
     const issuer = createLocalOAuth(resource, accounts, clients)
     const mcp = await createOAuthMcp({ resource }, {
       store: accounts,
+      runStoreAssistant: accounts.runStoreAssistant,
       authorizeToken: issuer.authorizeToken,
       provision: user => accounts.provisionWorkspace(user),
       createPeer: user => ctx.connection.createPeer({
@@ -42,7 +43,7 @@ export async function installOAuth(ctx, accounts, initialResource) {
   ctx.effect(() => ctx.remoteAccess.registerPolicy('xlx-mcp', {
     bindings(principal) {
       const user = accounts.enabledHarnessAccount(principal.username)
-      return user?.id === principal.id ? accounts.bindings(user) : []
+      return user?.id === principal.id && user.hasMcpStoreAccess ? accounts.bindings(user) : []
     },
   }), 'xlx-auth: MCP account grants')
   const http = createSettingsHttp(settings, request => accounts.browserAccess(request), () => {

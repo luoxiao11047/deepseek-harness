@@ -1,8 +1,11 @@
 /** Expose the Web profile as an MCP resource protected by DSH-issued access tokens. */
 import { randomUUID } from 'node:crypto'
 import { readJson, sendJson as send } from './oauth-http.js'
+import { storeAssistantInput } from './store-assistant.js'
 
 const SCOPE = 'mcp'
+const BUSINESS_OUTCOMES = new Set(['completed', 'select_role', 'select_stores'])
+const NO_AUTHORIZED_STORES = { error: 'no-authorized-stores', message: '无授权门店' }
 /** Discovery path advertised in the MCP authentication challenge. */
 export const MCP_METADATA_PATH = '/.well-known/oauth-protected-resource/mcp'
 
@@ -12,7 +15,7 @@ export const MCP_METADATA_PATH = '/.well-known/oauth-protected-resource/mcp'
  * @param {object} runtime Account, workspace, peer and Remote invocation operations.
  * @returns {Promise<object>} Route handlers and shutdown that drains admitted requests.
  */
-export async function createOAuthMcp(config, { store, authorizeToken, provision, createPeer, invoke }) {
+export async function createOAuthMcp(config, { store, authorizeToken, provision, createPeer, invoke, runStoreAssistant }) {
   const [{ McpServer, createMcpHandler }, { toNodeHandler }, { z }] = await Promise.all([
     import('@modelcontextprotocol/server'),
     import('@modelcontextprotocol/node'),
@@ -26,15 +29,16 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
     req.headers.host?.toLowerCase() === config.resource.host &&
     (req.headers.origin === undefined || req.headers.origin === config.resource.origin)
 
-  function server(peer, workspace, requestSignal) {
+  function server(peer, account, workspace, requestSignal, expiresAt) {
     const mcp = new McpServer({ name: 'deepseek-harness', version: '1.0.0' }, { capabilities: { tools: {} } })
-    const tool = (name, description, inputSchema, execute) => {
+    const tool = (name, description, inputSchema, execute, succeeded = () => true) => {
       mcp.registerTool(name, { description, inputSchema }, async (args, context) => {
         try {
           const signal = AbortSignal.any([requestSignal, context.signal].filter(Boolean))
           signal.throwIfAborted()
           const call = (method, args) => invoke({ peer, namespace: 'session', method, args, signal })
-          return { content: [{ type: 'text', text: JSON.stringify(await execute(call, args)) }] }
+          const result = await execute(call, args, signal)
+          return { ...(succeeded(result) ? {} : { isError: true }), content: [{ type: 'text', text: JSON.stringify(result) }] }
         } catch (error) {
           const code = typeof error?.code === 'string' && /^[\w/-]{1,80}$/.test(error.code) ? ` (${error.code})` : ''
           return { isError: true, content: [{ type: 'text', text: `DSH could not complete this operation${code}.` }] }
@@ -59,6 +63,25 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
     tool('dsh_create_session', 'Create a session in the authorized account’s workspace.', z.object({}), call =>
       call('create', { request: { workspaceId: workspace.id } }),
     )
+    if (runStoreAssistant) {
+      tool(
+        'dsh_store_message',
+        'Ask the authorized store business assistant. If the response asks for a role or stores, present the choices and resubmit with the user’s selection.',
+        storeAssistantInput,
+        async (call, args, signal) => {
+          const lifetime = new AbortController()
+          const timer = setTimeout(() => lifetime.abort(), Math.max(0, expiresAt - Date.now()))
+          try {
+            const result = await runStoreAssistant(account, args, () =>
+              call('create', { request: { workspaceId: workspace.id } }), AbortSignal.any([signal, lifetime.signal]))
+            return Date.now() < expiresAt ? result : { kind: 'authorization_expired' }
+          } finally {
+            clearTimeout(timer)
+          }
+        },
+        result => BUSINESS_OUTCOMES.has(result.kind),
+      )
+    }
     tool(
       'dsh_send_message',
       'Queue a text message in an owned session. Read replies separately.',
@@ -120,6 +143,7 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
         return send(res, 401, { error: 'invalid-token' }, { 'www-authenticate': challenge + ', error="invalid_token"' })
       const account = store.enabledHarnessAccount(grant.user.username)
       if (account?.id !== grant.user.id) return send(res, 403, { error: 'dsh-account-not-authorized' })
+      if (!account.hasMcpStoreAccess) return send(res, 403, NO_AUTHORIZED_STORES)
       if (req.method !== 'POST') return send(res, 405, { error: 'method-not-allowed' }, { allow: 'POST' })
       let body
       try {
@@ -133,8 +157,11 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
       if (grant.expiresAt <= Date.now())
         return send(res, 401, { error: 'invalid-token' }, { 'www-authenticate': challenge })
       signal.throwIfAborted()
-      const peer = createPeer(account)
-      const handler = createMcpHandler(() => server(peer, store.workspace(account.id), signal))
+      const current = store.enabledHarnessAccount(account.username)
+      if (current?.id !== account.id) return send(res, 403, { error: 'dsh-account-not-authorized' })
+      if (!current.hasMcpStoreAccess) return send(res, 403, NO_AUTHORIZED_STORES)
+      const peer = createPeer(current)
+      const handler = createMcpHandler(() => server(peer, current, store.workspace(current.id), signal, grant.expiresAt))
       try {
         res.setHeader('cache-control', 'no-store')
         await toNodeHandler(handler)(req, res, body)
