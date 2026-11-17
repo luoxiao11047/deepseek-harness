@@ -7,6 +7,7 @@ import type { TeamMember } from '../types.ts'
 import type { LoadCatalog } from '../database-catalog-contract.ts'
 import { McpEditor, SkillEditor } from './capability-forms.tsx'
 import { DatabaseEditor } from './database-form.tsx'
+import type { PendingMcpKey } from './mcp-auth.ts'
 import css from './page.module.css'
 
 type Props = PropsLocale<'settings.xlxAgentTeam'> & {
@@ -15,6 +16,7 @@ type Props = PropsLocale<'settings.xlxAgentTeam'> & {
   disabled: boolean
   change: (value: MemberCapabilities) => void
   importingChanged: (busy: boolean) => void
+  stageKey: (key: PendingMcpKey) => void
   member: TeamMember
   loadCatalog: LoadCatalog
 }
@@ -30,7 +32,7 @@ const labels = {
  * @param props - Member draft, locale and immutable update callback.
  * @returns Capability controls inside the member dialog.
  */
-export const CapabilityEditor = ({ section, value, change, disabled, importingChanged, t, member, loadCatalog }: Props) => {
+export const CapabilityEditor = ({ section, value, change, disabled, importingChanged, stageKey, t, member, loadCatalog }: Props) => {
   const [editing, setEditing] = useState<number | null>(null)
   const items = value[section]
   const label = labels[section]
@@ -60,7 +62,10 @@ export const CapabilityEditor = ({ section, value, change, disabled, importingCh
       </tr>)}</tbody>
     </table> : <p className={css.empty}>{t(label.empty)}</p>}
     {editing === null ? null : section === 'mcp'
-      ? <McpEditor {...editor} value={value.mcp[editing]} peers={filter(value.mcp, editing)} accept={server => accept('mcp', value.mcp, editing, server)} />
+      ? <McpEditor {...editor} value={value.mcp[editing]} peers={filter(value.mcp, editing)} accept={(server, key) => {
+        if (key) stageKey(key)
+        accept('mcp', value.mcp, editing, server)
+      }} />
       : section === 'skills'
         ? <SkillEditor {...editor} value={value.skills[editing]} peers={filter(value.skills, editing)} importingChanged={importingChanged} accept={skill => accept('skills', value.skills, editing, skill)} />
         : <DatabaseEditor {...editor} value={value.databases[editing]} peers={filter(value.databases, editing)} member={member} loadCatalog={loadCatalog} accept={database => accept('databases', value.databases, editing, database)} />}

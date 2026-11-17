@@ -77,11 +77,21 @@ MCP 客户端需要支持动态注册、授权码和 S256 PKCE。客户端回调
 
 在智能体团队中创建「店长 AI 助手」和「员工 AI 助手」，记下各自的成员 ID。在「管理角色」用编码 `store_manager` 和 `employee` 新建对应角色，启用「使用 MCP」，在每个角色的「授权智能体」中勾选自己的助手。店长一般按账号绑店，员工可继承角色门店并按账号补充。
 
-在 `DSH_XLX_AUTH_CONFIG` 指向的账号 JSON 中加入 `"storeAssistants": { "store_manager": "manager-assistant", "employee": "employee-assistant" }`，把示例值替换成实际成员 ID，重启 Web 后在 MCP 客户端刷新工具。配置中的助手由 `dsh_store_message` 分派。普通对话仍走 `dsh_send_message`。
+在 `DSH_XLX_AUTH_CONFIG` 指向的账号 JSON 中加入 `"storeAssistants": { "store_manager": "manager-assistant", "employee": "employee-assistant" }`，把示例值替换成实际成员 ID，重启 Web 后在 MCP 客户端刷新工具。配置中的助手由 `dsh_store_message` 分派。
+
+普通 MCP 对话使用 `dsh_create_session` 和 `dsh_send_message`。新会话默认启用团队协作，已有会话在首次收到 MCP 消息时应用默认值。已保存的团队开关优先。主智能体按职责从当前账号获授权的成员中委派任务。
 
 `dsh_store_message` 接收问题。两个角色都匹配时返回可选角色，多家门店且未指定时返回分页门店选项。请让用户选择后重新提交原问题，并附上角色编码、门店 ID，或在用户明确要求时提交 `stores: "all"`。单次最多 100 家。指定任一未授权门店时，整个请求被拒绝。
 
 工具通过 Doris 门店目录读取已选门店的档案，以 `mds_franchisee.data_id` 为授权编号。订单、营收等指标需要为对应的助手配置经过核验的业务数据源。助手运行期间撤销角色或门店授权，MCP 不返回该次答复。
+
+## WeKnora 知识库
+
+在「用户权限 → 管理知识库 → 连接配置」保存 WeKnora 服务地址、可选空间 ID 和检索凭据名称，返回目录后点「同步知识库」。凭据由 DSH 管理，使用具有 WeKnora 检索权限的 API Key。目录同步保留原有分类和授权，同步失败保留上次目录，下线的库停止检索。
+
+在用户或角色行的「知识库授权」直接为目录中可用的库添加「仅查看」或「查看和搜索」权限。有效知识库权限取用户直授与所有角色授权的并集。MCP 登录仍按账号的门店准入规则执行。管理员也需获得对应的知识库授权。
+
+MCP 提供 `knowledge_libraries`、`knowledge_documents`、`knowledge_preview` 和 `knowledge_search`。门店助手用 `team_knowledge_search` 检索当前账号获授权的知识库。撤销授权后，新检索和预览按当前授权处理，历史会话中已有的回复仍可读取。
 
 ## 当前限制
 

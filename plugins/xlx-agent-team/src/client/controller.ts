@@ -7,6 +7,7 @@ import type { TeamRoster, TeamSettings } from '../types.ts'
 import type { MemberCapabilities, MemberMcp, MemberSkill } from '../capabilities.ts'
 import type { TeamLocaleKey } from './locales.ts'
 import type { LoadCatalog, PublicSkill } from '../database-catalog-contract.ts'
+import type { PendingMcpKey } from './mcp-auth.ts'
 
 /** Fields the public MCP editor reads from the native manager. */
 export interface PublicMcpSettings {
@@ -33,12 +34,12 @@ export interface TeamPageState {
 /** Plain actions and one renderer-bound observable. */
 export interface TeamPageFace {
   hooks: { teamPage: SnapshotStore<TeamPageState> }
-  save: (value: TeamRoster, revision: number | undefined) => Promise<boolean>
+  save: (value: TeamRoster, revision: number | undefined, keys?: readonly PendingMcpKey[]) => Promise<boolean>
   clearFeedback: () => void
   refreshModels: () => void
   loadCatalog: LoadCatalog
   savePublicSkills: (skills: MemberSkill[], revision: number | undefined) => Promise<boolean>
-  savePublicMcp: (servers: PublicMcpSettings['servers'], revision: number | undefined) => Promise<boolean>
+  savePublicMcp: (servers: PublicMcpSettings['servers'], revision: number | undefined, key?: PendingMcpKey) => Promise<boolean>
   saveMemberResources: <K extends 'mcp' | 'skills'>(memberId: string, kind: K, resources: MemberCapabilities[K], revision: number | undefined) => Promise<boolean>
   listPublicSkills: (signal: AbortSignal) => Promise<PublicSkill[] | undefined>
   watchPublicMcp: (signal: AbortSignal) => AsyncIterable<McpManagedServerView[]>
@@ -88,13 +89,20 @@ export const createTeamPage = (ctx: Context, scope: SettingsFormScope<TeamSettin
       if (current === generation) publish({ catalogError: true })
     }
   }
-  const write = <T>(target: SettingsFormScope<T>, ops: SettingsFormPathOp[], revision: number | undefined): Promise<boolean> => track((async () => {
+  const write = <T>(target: SettingsFormScope<T>, ops: SettingsFormPathOp[], revision: number | undefined, keys: readonly PendingMcpKey[] = []): Promise<boolean> => track((async () => {
     if (disposed || store.getSnapshot().busy || !target.getSnapshot().writable) return false
     if (revision !== target.getSnapshot().revision) {
       publish({ error: 'conflict', saved: false })
       return false
     }
     publish({ busy: true, error: null, saved: false })
+    if (keys.length) {
+      const results = await Promise.allSettled(keys.map(async key => ctx.remote.credentials.set(key.reference, key.value)))
+      if (results.some(result => result.status === 'rejected' || !result.value.ok)) {
+        publish({ busy: false, error: 'mcpKeySaveFailed' })
+        return false
+      }
+    }
     try {
       const saved = await target.mutate(ops, revision)
       publish({ busy: false, saved, error: saved ? null : 'conflict' })
@@ -115,12 +123,12 @@ export const createTeamPage = (ctx: Context, scope: SettingsFormScope<TeamSettin
     })()),
     clearFeedback: () => publish({ error: null, saved: false }),
     refreshModels: () => { void track(loadModels()) },
-    save: (value, revision) => write(scope, [
+    save: (value, revision, keys) => write(scope, [
       { op: 'set', path: ['enabled'], value: value.enabled },
       { op: 'set', path: ['members'], value: Object.fromEntries(value.members.map(({ id, ...member }) => [id, member])) },
-    ], revision),
+    ], revision, keys),
     savePublicSkills: (skills, revision) => write(scope, [{ op: 'set', path: ['publicSkills'], value: skills }], revision),
-    savePublicMcp: (servers, revision) => write(mcpScope, [{ op: 'set', path: ['servers'], value: servers }], revision),
+    savePublicMcp: (servers, revision, key) => write(mcpScope, [{ op: 'set', path: ['servers'], value: servers }], revision, key ? [key] : []),
     saveMemberResources: (memberId, kind, resources, revision) => write(scope, [
       { op: 'set', path: ['members', memberId, 'capabilities', kind], value: resources },
     ], revision),

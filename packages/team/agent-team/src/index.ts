@@ -80,8 +80,7 @@ export class TeamService extends TypertRemoteService {
       ctx.on('agent/created', async ({ agent, source, signal }) => {
         // Child activation ownership is registered after agent/created settles.
         if (source !== 'startup' || agent.session.header.origin === 'subagent') return
-        if (this.projection.stateOf(agent.session).enabled !== undefined) return
-        await this.setEnabled(agent, true, signal)
+        await this.enableByDefault(agent, signal)
       })
     }
   }
@@ -94,6 +93,17 @@ export class TeamService extends TypertRemoteService {
   isEnabled(caller: Agent): boolean {
     const root = this.ctx.subagents.rootOf(caller)
     return this.projection.stateOf(root.session).enabled === true
+  }
+
+  /**
+   * Enable collaboration for a root Session with no saved mode. Descendants and saved selections are skipped.
+   * @param agent - live Agent whose Session is being initialized.
+   * @param signal - cancellation checked before applying the default.
+   * @returns fulfillment after any new selection flushes.
+   */
+  async enableByDefault(agent: Agent, signal?: AbortSignal): Promise<void> {
+    if (this.ctx.subagents.rootOf(agent) !== agent || this.projection.stateOf(agent.session).enabled !== undefined) return
+    await this.setEnabled(agent, true, signal)
   }
 
   /**

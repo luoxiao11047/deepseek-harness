@@ -1,10 +1,14 @@
 /** Isolated drafts for member-owned MCP servers and skill bundles. */
 import { useId, useRef, useState } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import { Button, Input, Modal, Switch, IconArchiveOutlineRegular, IconCodeOutlineRegular, IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, Input, Modal, Switch, IconArchiveOutlineRegular, IconCodeOutlineRegular, IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SKILL_BYTES, parseCapabilities, parseStringMap, validateCapabilities, type MemberMcp, type MemberSkill } from '../capabilities.ts'
 import { importSkill } from '../skill-bundle.ts'
+import { changeMcpAuthorization, mcpAuthorization, type PendingMcpKey } from './mcp-auth.ts'
 import css from './page.module.css'
+
+const MCP_API_KEY_MAX_LENGTH = 512
+const MCP_BEARER_KEY = /^[A-Za-z0-9._~+/-]+=*$/
 
 /** Parse one stdio entry from a portable MCP settings document. */
 const stdioEntry = (text: string): Pick<MemberMcp, 'name' | 'command' | 'args' | 'env' | 'cwd'> => {
@@ -47,8 +51,15 @@ export const CapabilityField = ({ label, value, change, disabled, multiline = fa
  * @param props - Initial server, other servers and draft acceptance callback.
  * @returns The add or edit dialog; cancellation leaves the member unchanged.
  */
-export const McpEditor = ({ value, peers, disabled, accept, close, saveError, t }: EditorProps<MemberMcp>) => {
+export const McpEditor = ({ value, peers, disabled, accept, close, saveError, t }: Omit<EditorProps<MemberMcp>, 'accept'> & {
+  accept: (server: MemberMcp, key?: PendingMcpKey) => void
+}) => {
   const [draft, setDraft] = useState<MemberMcp>(() => value ?? { name: '', enabled: true, transport: 'stdio', command: '', args: [], env: '{}', cwd: '', url: '', headers: '{}', timeoutMs: 60000 })
+  const [apiKey, setApiKey] = useState('')
+  const [clearApiKey, setClearApiKey] = useState(false)
+  const pendingKey = useRef<PendingMcpKey | undefined>(undefined)
+  const keyId = useId()
+  const hasAuthorization = mcpAuthorization(draft.headers) !== undefined
   const [stdioJson, setStdioJson] = useState(() => {
     let env: string | Record<string, string>
     try { env = parseStringMap(draft.env) } catch (error) { env = draft.env }
@@ -56,7 +67,7 @@ export const McpEditor = ({ value, peers, disabled, accept, close, saveError, t 
       command: draft.command, args: draft.args, env, ...(draft.cwd ? { cwd: draft.cwd } : {}),
     } } }, null, 2)
   })
-  const [error, setError] = useState<'mcpError' | 'malformedJson'>()
+  const [error, setError] = useState<'mcpError' | 'malformedJson' | 'mcpKeyInvalid'>()
   const update = (patch: Partial<MemberMcp>) => setDraft(current => ({ ...current, ...patch }))
   const field = (label: Parameters<typeof t>[0], content: string, change: (text: string) => void, hint?: string) => <CapabilityField label={t(label)} value={content} change={change} disabled={disabled} {...hint ? { hint } : {}} />
   const format = () => {
@@ -67,9 +78,22 @@ export const McpEditor = ({ value, peers, disabled, accept, close, saveError, t 
   }
   const submit = () => {
     try {
-      const candidate = draft.transport === 'stdio' ? { ...draft, ...stdioEntry(stdioJson) } : { ...draft, name: draft.name.trim() }
+      const entered = draft.transport === 'streamable-http' && !clearApiKey ? apiKey.trim() : ''
+      if (entered && (entered.length > MCP_API_KEY_MAX_LENGTH || !MCP_BEARER_KEY.test(entered))) {
+        setError('mcpKeyInvalid')
+        return
+      }
+      if (entered && pendingKey.current?.value !== entered) {
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+        pendingKey.current = { reference: `XLX_MCP_${id}`, value: entered }
+      }
+      const key = entered ? pendingKey.current : undefined
+      const candidate = draft.transport === 'stdio' ? { ...draft, ...stdioEntry(stdioJson), headers: '{}' } : {
+        ...draft, name: draft.name.trim(), headers: key || clearApiKey ? changeMcpAuthorization(draft.headers, key) : draft.headers,
+      }
       const checked = validateCapabilities(parseCapabilities(structuredClone({ mcp: [...peers, candidate], skills: [], databases: [] })))
-      accept(checked.mcp.at(-1)!)
+      setError(undefined)
+      accept(checked.mcp.at(-1)!, key)
     } catch (validationError) { setError('mcpError') }
   }
   return <Modal open className={css.memberDialog!} contentClassName={css.memberDialogContent!} title={t(value ? 'editMcp' : 'addMcp')} closeLabel={t('close')} onClose={() => { if (!disabled) close() }}
@@ -87,7 +111,14 @@ export const McpEditor = ({ value, peers, disabled, accept, close, saveError, t 
       {draft.transport === 'stdio' ? <CapabilityField label={t('mcpConfigJson')} value={stdioJson} change={text => { setStdioJson(text); setError(undefined) }} disabled={disabled} multiline code rows={10} hint={t('mcpConfigHint')} /> : <>
         {field('serviceName', draft.name, name => update({ name }), t('idHint'))}
         {field('url', draft.url, url => update({ url }))}
-        <CapabilityField label={t('headers')} value={draft.headers} change={headers => update({ headers })} disabled={disabled} multiline code hint={t('credentialHint')} />
+        <label className={css.field} htmlFor={keyId}>
+          <span>{t('mcpApiKey')}</span>
+          <Input id={keyId} type="password" autoComplete="new-password" maxLength={MCP_API_KEY_MAX_LENGTH}
+            placeholder={t(hasAuthorization ? 'mcpKeyKeep' : 'mcpKeyOptional')} value={apiKey} disabled={disabled || clearApiKey}
+            onChange={event => { setApiKey(event.target.value); setError(undefined) }} />
+        </label>
+        {hasAuthorization ? <Checkbox checked={clearApiKey} disabled={disabled} label={t('mcpKeyClear')}
+          onChange={checked => { setClearApiKey(checked); setError(undefined) }} /> : null}
       </>}
       <div className={css.formGrid}>
         <CapabilityField label={t('timeout')} type="number" value={String(draft.timeoutMs)} disabled={disabled} change={text => update({ timeoutMs: Number(text) })} />

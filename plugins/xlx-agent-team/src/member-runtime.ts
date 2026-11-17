@@ -7,6 +7,7 @@ import type { Context, Fiber, Volatile } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
+import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import * as McpClient from '@deepseek-ai/dsh-mcp-client'
 import * as SkillFilesystem from '@deepseek-ai/dsh-skill-filesystem'
 import { z } from 'zod'
@@ -128,6 +129,26 @@ const applyMember = async (
   ctx: Context, config: AcceptedMember, accounts: () => Context['xlxProjectAccounts'] | undefined,
 ): Promise<void> => {
   await mountSkillBundles(ctx, 'xlx-team', config.skills)
+  const storeIds = config.stores?.map(store => store.storeId)
+  const memberId = config.memberId
+  const projectAccounts = accounts()
+  if (storeIds && memberId && projectAccounts?.hasStoreKnowledge?.() && projectAccounts.searchStoreKnowledge) {
+    const search = defineTool({
+      name: 'team_knowledge_search',
+      description: 'Search the current account’s authorized WeKnora libraries and return cited passages.',
+      parameters: { query: { type: 'string', required: true, minLength: 1, maxLength: 2000 } },
+      output: {
+        schema: { type: 'object', properties: { result: { type: 'string', required: true } }, additionalProperties: false },
+        render: (_args, value) => [{ type: 'text', text: value.result }],
+      },
+      execute: async (args, exec) => {
+        const current = accounts()
+        if (!exec.agent || !current?.searchStoreKnowledge) throw new ToolContextUnavailableError('Store knowledge is unavailable')
+        return { result: JSON.stringify(await current.searchStoreKnowledge(exec.agent.id, memberId, storeIds, args.query, exec.signal)) }
+      },
+    })
+    ctx.effect(() => ctx.tools.register(search), 'xlx-team: store knowledge search')
+  }
   for (const server of config.stores ? [] : config.mcp.filter(item => item.enabled)) {
     await ctx.plugin(McpClient, {
       serverName: server.name,

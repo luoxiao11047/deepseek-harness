@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readJson, sendJson as send } from './oauth-http.js'
 import { storeAssistantInput } from './store-assistant.js'
+import { knowledgeTools } from './knowledge-service.js'
 
 const SCOPE = 'mcp'
 const BUSINESS_OUTCOMES = new Set(['completed', 'select_role', 'select_stores'])
@@ -15,7 +16,7 @@ export const MCP_METADATA_PATH = '/.well-known/oauth-protected-resource/mcp'
  * @param {object} runtime Account, workspace, peer and Remote invocation operations.
  * @returns {Promise<object>} Route handlers and shutdown that drains admitted requests.
  */
-export async function createOAuthMcp(config, { store, authorizeToken, provision, createPeer, invoke, runStoreAssistant }) {
+export async function createOAuthMcp(config, { store, authorizeToken, provision, createPeer, invoke, enableTeam, runStoreAssistant, knowledge }) {
   const [{ McpServer, createMcpHandler }, { toNodeHandler }, { z }] = await Promise.all([
     import('@modelcontextprotocol/server'),
     import('@modelcontextprotocol/node'),
@@ -60,8 +61,11 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
         }
       },
     )
-    tool('dsh_create_session', 'Create a session in the authorized account’s workspace.', z.object({}), call =>
-      call('create', { request: { workspaceId: workspace.id } }),
+    tool('dsh_create_session', 'Create a session in the authorized account’s workspace.', z.object({}), async (call, _args, signal) => {
+      const session = await call('create', { request: { workspaceId: workspace.id } })
+      await enableTeam(account, session.sessionId, expiresAt, signal)
+      return session
+    },
     )
     if (runStoreAssistant) {
       tool(
@@ -82,19 +86,28 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
         result => BUSINESS_OUTCOMES.has(result.kind),
       )
     }
+    if (knowledge?.state()) for (const item of knowledgeTools) {
+      tool(item.name, item.description, item.schema, (_call, args, signal) =>
+        knowledge.execute(account.id, item.action, args, signal, () => {
+          const current = store.enabledHarnessAccount(account.username)
+          return Date.now() < expiresAt && current?.id === account.id && current.hasMcpStoreAccess
+        }), result => ['completed', 'select_library'].includes(result.kind))
+    }
     tool(
       'dsh_send_message',
       'Queue a text message in an owned session. Read replies separately.',
       z.object({ sessionId, text: z.string().trim().min(1).max(12000) }),
-      (call, args) =>
-        call('prompt', {
+      async (call, args, signal) => {
+        await enableTeam(account, args.sessionId, expiresAt, signal)
+        return call('prompt', {
           request: {
             sessionId: args.sessionId,
             requestId: randomUUID(),
             mode: 'queue',
             content: [{ type: 'text', text: args.text }],
           },
-        }),
+        })
+      },
     )
     tool(
       'dsh_read_replies',

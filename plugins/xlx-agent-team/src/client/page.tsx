@@ -1,5 +1,5 @@
 /** Pure settings presentation using the same controls as built-in plugins. */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { Button, Input, Modal, Switch, Tooltip, IconPlusOutlineRegular, IconEditOutlineRegular, IconTrashOutlineRegular, IconSearchOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TeamPageFace, TeamPageState } from './controller.ts'
@@ -7,6 +7,7 @@ import { MEMBER_ID_PATTERN, validateMembers, type TeamMember, type TeamRoster } 
 import type { TeamLocaleKey } from './locales.ts'
 import { CapabilityEditor } from './capability-editor.tsx'
 import { parseCapabilities, validateCapabilities } from '../capabilities.ts'
+import { mcpAuthorization, mcpBearerHeader, type PendingMcpKey } from './mcp-auth.ts'
 import css from './page.module.css'
 
 type LocaleProps = PropsLocale<'settings.xlxAgentTeam'>
@@ -34,6 +35,7 @@ const MemberEditor = (props: EditorProps) => {
   const [section, setSection] = useState<'basic' | 'mcp' | 'skills' | 'databases'>('basic')
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<TeamLocaleKey | null>(null)
+  const pendingKeys = useRef(new Map<string, PendingMcpKey>())
   const prefix = useId()
   const field = (key: keyof TeamMember, value: string | boolean) => setDraft(current => ({ ...current, [key]: value }))
   const candidates = state.models.flatMap(group => group.models.map(model => ({ provider: group.id, model: model.id, label: `${group.name} / ${model.name}` })))
@@ -51,7 +53,12 @@ const MemberEditor = (props: EditorProps) => {
     const members = props.creating ? [...props.settings.members, next] : props.settings.members.map(member => member.id === props.member.id ? next : member)
     try { validateMembers(members) } catch (validationError) { setError('invalid'); return }
     setError(null)
-    if (await props.save({ ...props.settings, members }, props.revision)) props.close()
+    const keys = next.capabilities.mcp.flatMap(server => {
+      const value = mcpAuthorization(server.headers)
+      const key = value === undefined ? undefined : pendingKeys.current.get(value)
+      return key ? [key] : []
+    })
+    if (await props.save({ ...props.settings, members }, props.revision, keys)) props.close()
   }
   return <Modal open className={css.memberDialog!} contentClassName={css.memberDialogContent!} onClose={() => { if (!state.busy && !importing) props.close() }} title={t(props.creating ? 'add' : 'edit')} closeLabel={t('close')}
     footer={<><Button disabled={state.busy || importing} onClick={props.close}>{t('cancel')}</Button><Button variant="primary" disabled={state.busy || importing} onClick={() => { void submit() }}>{t(state.busy ? 'saving' : 'save')}</Button></>}>
@@ -73,7 +80,8 @@ const MemberEditor = (props: EditorProps) => {
       </select></label>
       {state.catalogError ? <div className={css.notice}>{t('catalogError')} <Button size="sm" onClick={props.refreshModels}>{t('retry')}</Button></div> : null}
       <div className={css.toggle}><span>{t('memberEnabled')}</span><Switch checked={draft.enabled} label={t('memberEnabled')} disabled={state.busy} onChange={value => field('enabled', value)} /></div>
-      </> : <CapabilityEditor section={section} value={draft.capabilities ?? { mcp: [], skills: [], databases: [] }} member={props.member} loadCatalog={props.loadCatalog} disabled={state.busy} t={t} importingChanged={setImporting} change={capabilities => setDraft(current => ({ ...current, capabilities }))} />}
+      </> : <CapabilityEditor section={section} value={draft.capabilities ?? { mcp: [], skills: [], databases: [] }} member={props.member} loadCatalog={props.loadCatalog} disabled={state.busy} t={t} importingChanged={setImporting}
+        stageKey={key => { pendingKeys.current.set(mcpBearerHeader(key.reference), key) }} change={capabilities => setDraft(current => ({ ...current, capabilities }))} />}
       {error || state.error ? <p role="alert" className={css.error}>{t(error ?? state.error ?? 'error')}</p> : null}
     </div>
   </Modal>

@@ -2,6 +2,7 @@
 import { CatalogError, passwordRecord, validPassword } from './auth-store.js'
 import { ADMIN_ROLE, AUTHORIZATION_PATH, isKey, isRoleDisplayName } from './config.js'
 import { accountStores } from './store-http.js'
+import { accountKnowledge } from './knowledge-http.js'
 import { ACCOUNT_PAGE_CSP, accountPage, escapeHtml } from './account-page.js'
 import { AUTHORIZATION_PAGE_CSP, authorizationConfirmation, authorizationLogin } from './authorization-page.js'
 
@@ -92,7 +93,7 @@ async function readBody(req, media) {
  * @param {object} options Account store, revocation and active OAuth login validation.
  * @returns {object} HTTP handler, identity reader and lifecycle cleanup.
  */
-export function createAccountHttp({ store, revoke, secure, storeDirectory, acceptsOAuthLogin, teamMembers = () => [] }) {
+export function createAccountHttp({ store, revoke, secure, storeDirectory, knowledge, acceptsOAuthLogin, teamMembers = () => [] }) {
   const cookieName = secure ? '__Host-xlx_dsh_session' : 'xlx_dsh_session'
   const cookie = (token, age) =>
     `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
@@ -214,13 +215,14 @@ export function createAccountHttp({ store, revoke, secure, storeDirectory, accep
       send(res, 200, { ...store.list(), currentUser: user.username })
       return
     }
-    const storeResponse = await accountStores({
-      req, url, store, directory: storeDirectory, signal,
+    const resources = {
+      req, url, store, directory: storeDirectory, signal, knowledge,
       currentAdmin: () => {
         const current = identity(req).user
         return !closed && current?.manageAccounts ? current : undefined
       },
-    })
+    }
+    const storeResponse = await accountStores(resources) ?? (knowledge && await accountKnowledge(resources))
     if (storeResponse) {
       if (!signal.aborted) send(res, storeResponse.status, storeResponse.body)
       return

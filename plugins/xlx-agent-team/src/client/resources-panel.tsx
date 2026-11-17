@@ -8,6 +8,7 @@ import type { PublicSkill } from '../database-catalog-contract.ts'
 import { McpEditor, SkillEditor } from './capability-forms.tsx'
 import type { PublicMcpSettings, TeamPageFace } from './controller.ts'
 import type { TeamLocaleKey } from './locales.ts'
+import type { PendingMcpKey } from './mcp-auth.ts'
 import css from './page.module.css'
 
 type Kind = 'mcp' | 'skills'
@@ -140,12 +141,12 @@ const ResourceList = ({ kind, t, useTeamPage, listPublicSkills, watchPublicMcp, 
   }
   const resourceLabel = (row: Row) => row.member ? `${row.name} · ${row.member.name} (${row.member.id})` : row.name
   const close = () => { clearFeedback(); setDialog(undefined) }
-  const save = async (candidate: MemberMcp | MemberSkill) => {
+  const save = async (candidate: MemberMcp | MemberSkill, key?: PendingMcpKey) => {
     if (dialog?.action !== 'edit' || publicLocked) return
     const saved = isMcp ? await savePublicMcp(Object.fromEntries([
       ...Object.entries(servers).filter(([name]) => name !== dialog.name),
       ...('transport' in candidate ? [[candidate.name, serverEntry(candidate, dialog.name === undefined ? undefined : servers[dialog.name])] as const] : []),
-    ]), dialog.revision) : await savePublicSkills([
+    ]), dialog.revision, key) : await savePublicSkills([
       ...state.publicSkills.filter(skill => skill.name !== dialog.name),
       ...('files' in candidate ? [candidate] : []),
     ], dialog.revision)
@@ -173,7 +174,7 @@ const ResourceList = ({ kind, t, useTeamPage, listPublicSkills, watchPublicMcp, 
     if (dialog?.action !== 'remove') return
     if (await changeResource(dialog.row, 'remove', dialog.revision)) setDialog(undefined)
   }
-  const editor = { t, disabled: publicLocked, close, accept: (candidate: MemberMcp | MemberSkill) => { void save(candidate) }, saveError: state.error ? t(state.error) : undefined }
+  const editor = { t, disabled: publicLocked, close, accept: (candidate: MemberMcp | MemberSkill, key?: PendingMcpKey) => { void save(candidate, key) }, saveError: state.error ? t(state.error) : undefined }
   const editLabel = t(isMcp ? 'editMcp' : 'editSkill')
   const title = t(isMcp ? 'mcpPanel' : 'skillPanel')
   const removalConflict = dialog?.action === 'remove' && resourceScope(dialog.row).revision !== dialog.revision

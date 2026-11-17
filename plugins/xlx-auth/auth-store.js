@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { ADMIN_ROLE } from './config.js'
+import { knowledgeSchema, openKnowledgeStore } from './knowledge-store.js'
 
 const scryptAsync = promisify(scrypt)
 const derive = (password, salt) => scryptAsync(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 40 * 1024 * 1024 })
@@ -187,13 +188,14 @@ export async function openAuthStore(config) {
     transaction(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get()
       if (version === 0) db.exec(schema)
-      else if (![1, 2, 3, 4, 5, 6, 7].includes(version)) throw new Error('xlx-auth: unsupported authorization database version')
+      else if (![1, 2, 3, 4, 5, 6, 7, 8].includes(version)) throw new Error('xlx-auth: unsupported authorization database version')
       if (version < 2) db.exec(ownershipSchema)
       if (version < 3) db.exec(teamGrantsSchema)
       if (version < 4) db.exec(storeGrantsSchema)
       if (version < 5) db.exec(roleStoreGrantsSchema)
       if (version < 6) db.exec(roleDisplayNameSchema)
       if (version < 7) migrateDefaultUserRole(db)
+      if (version < 8) db.exec(knowledgeSchema)
     })
     if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
       const password = process.env.DSH_XLX_BOOTSTRAP_PASSWORD
@@ -293,6 +295,8 @@ export async function openAuthStore(config) {
   const adminTeamRole = db.prepare('SELECT name, team_members FROM roles WHERE name = ?')
 
   return {
+    knowledge: openKnowledgeStore(db, transaction),
+    sessionUserId: id => sessionOwner.get(id)?.user_id,
     storeTarget: (kind, name) => storeStatements[kind].find.get(name),
     countStores: (kind, id) => kind === 'users'
       ? effectiveStoreCount.get(id, id).total : storeStatements[kind].count.get(id).total,

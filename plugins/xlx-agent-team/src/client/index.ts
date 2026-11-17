@@ -22,7 +22,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 /** Required browser services. */
-export const inject = ['slots', 'locale', 'configForms', 'remote', 'remote.session', 'remote.mcpManager']
+export const inject = ['slots', 'locale', 'configForms', 'remote', 'remote.session', 'remote.mcpManager', 'remote.credentials']
 
 /** Sidebar selection and its main-panel registration share this identity. */
 const PANEL_ID = 'xlx-agent-team' as MainPanelId

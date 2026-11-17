@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.2/xlx-weknora-knowledge/guide.md
+/:
+  en: 3bbab1542e83cdee
+  zh: e71eeb90c233d6e9
+/xlx-auth-knowledge-grants:
+  en: 726268b951e14ea1
+  zh: 669ad1168159ec03
+/xlx-auth-knowledge-grants/change:
+  en: 2f669aad536be63c
+  zh: 42c771dd317f0aef
+/xlx-auth-knowledge-grants/migration:
+  en: e5491eb803f7bf43
+  zh: 2004db4308644c6e

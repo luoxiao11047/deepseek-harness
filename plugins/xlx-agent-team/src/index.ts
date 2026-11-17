@@ -40,6 +40,10 @@ declare module '@deepseek-ai/cordis' {
       isStoreAssistant?(id: string): boolean
       /** Checks the session owner still has the role grant for this reserved member. */
       canUseStoreAssistant?(sessionId: SessionId, memberId: string): boolean
+      /** Reports whether the profile has a WeKnora connection. */
+      hasStoreKnowledge?(): boolean
+      /** Retrieves passages authorized for the routed child and its selected stores. */
+      searchStoreKnowledge?(sessionId: SessionId, memberId: string, stores: readonly string[], query: string, signal: AbortSignal): Promise<unknown>
       /** Returns null when the session may use every configured member. */
       teamMemberIdsForSession: SessionTeamGrants
       /** Checks every requested store against the session owner's current grants. */
@@ -275,11 +279,11 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
   ctx.effect(() => ctx.tools.register(delegate, { when: ({ agent }) => available(agent) }), 'xlx-agent-team: delegation')
   ctx.on('tools/pre-execute', async (exec, next) => {
     const { agent, arguments: args } = exec
-    if (agent && runtime.storeScopeOf(agent.id) && exec.name !== 'team_database') {
+    if (agent && runtime.storeScopeOf(agent.id) && exec.name !== 'team_database' && exec.name !== 'team_knowledge_search') {
       if (exec.name === 'skill' && args && typeof args === 'object' && 'name' in args &&
         typeof args.name === 'string' && runtime.hasStoreSkill(agent.id, args.name)) return next()
       return {
-        kind: 'deny', reason: 'Use the store assistant’s own skills or its approved database tool.',
+        kind: 'deny', reason: 'Use the store assistant’s own skills or its approved data tools.',
         info: { name: 'StoreToolAccessError', code: 'STORE_TOOL_NOT_AUTHORIZED' },
       }
     }

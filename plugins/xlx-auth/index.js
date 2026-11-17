@@ -11,9 +11,11 @@ import { createStoreDirectory } from './store-directory.js'
 import { AUTHORIZATION_PATH } from './config.js'
 import { registerAuthorizationAssets } from './authorization-page.js'
 import { createStoreAssistant } from './store-assistant.js'
+import { createKnowledgeService } from './knowledge-service.js'
+import { createWeKnoraClient } from './weknora.js'
 
 export const name = 'xlx-auth'
-export const inject = ['webServer', 'connection', 'remoteAccess', 'workspaceRegistry', 'typertGateway', 'credentials']
+export const inject = ['webServer', 'connection', 'remoteAccess', 'workspaceRegistry', 'typertGateway', 'credentials', 'sessionController']
 
 /** Install account routes and scoped resource grants.
  * @param {object} ctx Plugin-owned Cordis context.
@@ -39,6 +41,7 @@ export async function apply(ctx, options) {
   const storeDirectory = createStoreDirectory(directoryConfig, ref => ctx.credentials.resolve(ref))
   await mkdir(dirname(config.database), { recursive: true })
   const store = await openAuthStore(config)
+  const knowledge = createKnowledgeService(store, createWeKnoraClient(ref => ctx.credentials.resolve(ref)))
   ctx.effect(() => () => store.close(), 'xlx-auth: authorization database')
   const peers = new Map()
   const provisioning = new Map()
@@ -73,7 +76,7 @@ export async function apply(ctx, options) {
     store, directory: storeDirectory, getTeam: () => storeTeam,
   })
   const http = createAccountHttp({
-    store, revoke, storeDirectory, secure: ctx.webServer.protocol === 'https:',
+    store, revoke, storeDirectory, knowledge, secure: ctx.webServer.protocol === 'https:',
     acceptsOAuthLogin: (audience, requestId) => oauth?.acceptsLogin(audience, requestId) ?? false,
     teamMembers: () => teamCatalog?.() ?? [],
   })
@@ -135,6 +138,22 @@ export async function apply(ctx, options) {
     canUseStoreAssistant: (sessionId, memberId) => Object.entries(config.storeAssistants ?? {}).some(([code, id]) =>
       id === memberId && store.sessionHasBusinessRole(sessionId, code, id)),
     runStoreAssistant,
+    async enableMcpTeam(account, sessionId, expiresAt, signal) {
+      const team = ctx.get('agentTeams')
+      if (!team) return
+      const requireOwner = () => {
+        signal.throwIfAborted()
+        const current = store.enabledHarnessAccount(account.username)
+        if (Date.now() >= expiresAt || current?.id !== account.id || !current.hasMcpStoreAccess || store.sessionUserId(sessionId) !== account.id) {
+          throw new Error('MCP session permission is no longer valid')
+        }
+      }
+      requireOwner()
+      const found = await ctx.sessionController.resolveAgent(sessionId)
+      if ('error' in found) throw found.error
+      requireOwner()
+      await team.enableByDefault(found.agent, signal)
+    },
     teamMemberIdsForSession: id => {
       const granted = store.teamMemberIdsForSession(id)
       const reserved = Object.values(config.storeAssistants ?? {})
@@ -144,6 +163,13 @@ export async function apply(ctx, options) {
     },
     canAccessStores: (id, storeIds) => store.canAccessStores(id, storeIds),
     storesForSession: (id, after) => store.storesForSession(id, after),
+    knowledge,
+    hasStoreKnowledge: () => Boolean(knowledge.state()),
+    searchStoreKnowledge: (sessionId, memberId, storeIds, query, signal) => {
+      const userId = store.sessionUserId(sessionId)
+      return knowledge.execute(userId, 'search', { query }, signal,
+        () => accounts.canUseStoreAssistant(sessionId, memberId) && store.canUseBusinessStores(userId, storeIds))
+    },
     browserAccess(request) {
       const { audience, token, user } = http.identity(request)
       return {

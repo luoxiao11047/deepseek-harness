@@ -21,7 +21,9 @@ export async function installOAuth(ctx, accounts, initialResource) {
     const issuer = createLocalOAuth(resource, accounts, clients)
     const mcp = await createOAuthMcp({ resource }, {
       store: accounts,
+      enableTeam: accounts.enableMcpTeam,
       runStoreAssistant: accounts.runStoreAssistant,
+      knowledge: accounts.knowledge,
       authorizeToken: issuer.authorizeToken,
       provision: user => accounts.provisionWorkspace(user),
       createPeer: user => ctx.connection.createPeer({

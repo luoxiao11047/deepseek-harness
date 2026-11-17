@@ -9,12 +9,16 @@ window.__ModuleLoader__.load({
       Checkbox,
       Modal,
       Pill,
+      SegmentedControl,
       Tooltip,
       IconCheckOutlineRegular,
       IconEditOutlineRegular,
+      IconFolderOpenOutlineRegular,
       IconLinkOutlineRegular,
       IconPlusOutlineRegular,
+      IconRefreshOutlineRegular,
       IconSearchOutlineRegular,
+      IconSettingsOutlineRegular,
       IconShieldOutlineRegular,
       IconTrashOutlineRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
@@ -23,6 +27,19 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'user-permissions'
     const SECTIONS = 'xlx-auth.permissions.sections'
     const storeZh = {
+      knowledge: '知识库', knowledgeAccess: '知识库授权', weknora: 'WeKnora 连接', weknoraUrl: '服务地址',
+      weknoraTenant: '空间 ID（可选）', weknoraCredential: '检索凭据名称', syncKnowledge: '同步知识库',
+      knowledgeInactive: '已下线',
+      grantKnowledge: '添加授权', chooseKnowledge: '选择知识库', noKnowledge: '暂无知识库',
+      knowledgeSaved: '已保存', knowledgeSynced: '已同步 {count} 个知识库',
+      knowledgeCredentialMissing: '未找到 WeKnora 凭据', knowledgeConnectionError: '无法连接 WeKnora，请检查连接配置',
+      knowledgeInvalidSettings: '请检查服务地址和凭据名称',
+      manageKnowledge: '管理知识库', knowledgeSettings: '连接配置', knowledgeNotConfigured: '尚未配置 WeKnora 连接',
+      knowledgeNoMatches: '没有匹配的知识库', knowledgeNameSearch: '按知识库名称搜索',
+      knowledgeNoGrants: '尚未授权知识库', knowledgeNoGrantOptions: '没有可添加的知识库',
+      knowledgeReadOnly: '仅查看', knowledgeReadSearch: '查看和搜索', knowledgeEditGrant: '编辑授权',
+      knowledgePage: '第 {page} 页',
+      knowledgeSyncing: '同步中…', knowledgeSelection: '已选知识库',
       storeAccess: '门店授权', assignedStores: '已授权门店', storeCount: '授权门店数', addStores: '添加门店',
       storeSearch: '搜索门店编号、代码、加盟商或地址', noAssignedStores: '尚未授权门店', noStoreResults: '未找到匹配门店',
       selectedStores: '已选 {count} 家', revokeStore: '撤销授权', storeRevoked: '已撤销门店授权',
@@ -35,6 +52,19 @@ window.__ModuleLoader__.load({
       previousStorePage: '上一页', nextStorePage: '下一页',
     }
     const storeEn = {
+      knowledge: 'Knowledge bases', knowledgeAccess: 'Knowledge access', weknora: 'WeKnora connection', weknoraUrl: 'Service URL',
+      weknoraTenant: 'Workspace ID (optional)', weknoraCredential: 'Retrieval credential name', syncKnowledge: 'Sync knowledge bases',
+      knowledgeInactive: 'Unavailable',
+      grantKnowledge: 'Add grant', chooseKnowledge: 'Choose a knowledge base', noKnowledge: 'No knowledge bases',
+      knowledgeSaved: 'Saved', knowledgeSynced: 'Synced {count} knowledge bases',
+      knowledgeCredentialMissing: 'WeKnora credential not found', knowledgeConnectionError: 'Check the WeKnora connection',
+      knowledgeInvalidSettings: 'Check the service URL and credential name',
+      manageKnowledge: 'Manage knowledge bases', knowledgeSettings: 'Connection settings', knowledgeNotConfigured: 'WeKnora is not configured',
+      knowledgeNoMatches: 'No matching knowledge bases', knowledgeNameSearch: 'Search knowledge bases by name',
+      knowledgeNoGrants: 'No knowledge bases granted', knowledgeNoGrantOptions: 'No knowledge bases available to grant',
+      knowledgeReadOnly: 'View only', knowledgeReadSearch: 'View and search', knowledgeEditGrant: 'Edit grant',
+      knowledgePage: 'Page {page}',
+      knowledgeSyncing: 'Syncing…', knowledgeSelection: 'Selected knowledge base',
       storeAccess: 'Store access', assignedStores: 'Granted stores', storeCount: 'Store count', addStores: 'Add stores',
       storeSearch: 'Search store ID, code, franchisee, or address', noAssignedStores: 'No stores granted', noStoreResults: 'No matching stores',
       selectedStores: '{count} selected', revokeStore: 'Revoke access', storeRevoked: 'Store access revoked',
@@ -210,7 +240,7 @@ window.__ModuleLoader__.load({
       .xlx-table th{font-weight:500;color:var(--dsw-alias-label-secondary);position:sticky;top:0;background:var(--dsw-alias-bg-layer-2);z-index:1}
       .xlx-table th,.xlx-table td{padding:12px 8px;border-bottom:1px solid var(--dsw-alias-border-l2);overflow-wrap:anywhere;vertical-align:middle}
       .xlx-table th:first-child,.xlx-table td:first-child{padding-left:0}.xlx-table th:last-child,.xlx-table td:last-child{text-align:right;padding-right:0;width:64px}
-      .xlx-table .xlx-row-actions{width:88px;white-space:nowrap}
+      .xlx-table th.xlx-row-actions,.xlx-table td.xlx-row-actions{width:112px;white-space:nowrap}
       .xlx-table th.xlx-store-count,.xlx-table td.xlx-store-count{width:92px;text-align:right;font-variant-numeric:tabular-nums}
       .xlx-store-search{flex-wrap:wrap}.xlx-store-search>span{flex:1 1 180px;min-width:0}
       .xlx-store-search>button{white-space:nowrap}
@@ -223,6 +253,37 @@ window.__ModuleLoader__.load({
       .xlx-current{display:block;font-size:12px;margin-top:4px}.xlx-empty{padding:48px 12px;text-align:center;color:var(--dsw-alias-label-tertiary)}
       .xlx-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
       .xlx-role-picker{display:grid;gap:12px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2)}
+      .xlx-knowledge-modal{width:min(760px,100%)}
+      .xlx-knowledge-editor{width:min(640px,100%)}
+      .xlx-knowledge-body{display:grid;gap:16px;min-width:0;outline:none}
+      .xlx-knowledge-body p{margin:0}
+      .xlx-knowledge-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+      .xlx-knowledge-search{display:flex;flex:1 1 300px;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+      .xlx-knowledge-search>span{flex:1 1 125px;min-width:0}
+      .xlx-knowledge-search>button,.xlx-knowledge-controls button{white-space:nowrap}
+      .xlx-knowledge-list{display:grid;margin:0;padding:0;list-style:none;border-block:1px solid var(--dsw-alias-border-l2)}
+      .xlx-knowledge-list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:52px;padding:8px 0}
+      .xlx-knowledge-list>li+li{border-top:1px solid var(--dsw-alias-border-l3)}
+      .xlx-knowledge-row-name{min-width:0;overflow-wrap:anywhere;line-height:1.5}
+      .xlx-knowledge-row-meta,.xlx-knowledge-item-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+      .xlx-knowledge-row-meta{font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .xlx-knowledge-item-actions{justify-content:flex-end}
+      .xlx-knowledge-choice{display:flex;align-items:flex-start;gap:10px;min-width:0;cursor:pointer}
+      .xlx-knowledge-choice input{margin:3px 0 0;flex:none;accent-color:var(--dsw-alias-label-primary)}
+      .xlx-knowledge-choice span{min-width:0;overflow-wrap:anywhere}
+      .xlx-knowledge-form{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+      .xlx-knowledge-form>.xlx-field:first-child{grid-column:1/-1}
+      .xlx-knowledge-empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:30px 12px;color:var(--dsw-alias-label-secondary)}
+      .xlx-knowledge-empty>svg{color:var(--dsw-alias-label-tertiary)}
+      .xlx-knowledge-pager{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;color:var(--dsw-alias-label-secondary)}
+      .xlx-knowledge-current{display:grid;gap:10px;padding:12px 0;border-top:1px solid var(--dsw-alias-border-l2)}
+      .xlx-knowledge-notice{line-height:1.5;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary)}
+      @media(max-width:600px){
+        .xlx-knowledge-form{grid-template-columns:minmax(0,1fr)}
+        .xlx-knowledge-controls>.xlx-actions{flex-basis:100%}
+        .xlx-knowledge-list>li.xlx-knowledge-candidate{grid-template-columns:minmax(0,1fr)}
+        .xlx-knowledge-pager{justify-content:space-between}
+      }
       @media(max-width:600px){.xlx-toolbar{align-items:flex-start;flex-wrap:wrap}.xlx-table-scroll{max-height:360px}
         .xlx-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
         .xlx-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:12px 0;border-bottom:1px solid var(--dsw-alias-border-l2);gap:8px}
@@ -466,7 +527,7 @@ window.__ModuleLoader__.load({
         ),
       )
     }
-    function ListDialog({ kind, state, t, loadList, loadRoles, clearFeedback, save, close, openStores }) {
+    function ListDialog({ kind, state, t, loadList, loadRoles, clearFeedback, save, close, openStores, openKnowledge }) {
       const [draft, setDraft] = React.useState(null)
       const [search, setSearch] = React.useState('')
       const [enabled, setEnabled] = React.useState('')
@@ -641,7 +702,7 @@ window.__ModuleLoader__.load({
                               users ? h('th', { scope: 'col', className: 'xlx-status-column' }, t('status')) : null,
                               h('th', { scope: 'col' }, t(users ? 'roles' : 'permissions')),
                               h('th', { scope: 'col', className: 'xlx-store-count' }, t('storeCount')),
-                              h('th', { scope: 'col' }, t('actions')),
+                              h('th', { scope: 'col', className: 'xlx-row-actions' }, t('actions')),
                             ),
                           ),
                           h(
@@ -689,6 +750,10 @@ window.__ModuleLoader__.load({
                                   h(Tooltip, { portal: true, label: t('storeAccess') },
                                     h(Button, { size: 'sm', icon: h(IconLinkOutlineRegular, { size: 16 }),
                                       disabled: state.busy, onClick: () => openStores({ kind, name, displayName }), 'aria-label': `${t('storeAccess')} ${displayName}` }),
+                                  ),
+                                  h(Tooltip, { portal: true, label: t('knowledgeAccess') },
+                                    h(Button, { size: 'sm', icon: h(IconShieldOutlineRegular, { size: 16 }),
+                                      disabled: state.busy, onClick: () => openKnowledge({ kind, name, displayName }), 'aria-label': `${t('knowledgeAccess')} ${displayName}` }),
                                   ),
                                 ),
                               )
@@ -874,10 +939,237 @@ window.__ModuleLoader__.load({
       )
     }
 
+
+    function useKnowledgeRead(request, path, revision) {
+      const [result, setResult] = React.useState()
+      React.useEffect(() => {
+        if (!path) return
+        const controller = new AbortController()
+        const finish = value => { if (!controller.signal.aborted) setResult({ path, revision, ...value }) }
+        void request(path, { signal: controller.signal }).then(data => finish({ data }), error => finish({ error }))
+        return () => controller.abort()
+      }, [request, path, revision])
+      return path && result?.path === path && result.revision === revision ? result : undefined
+    }
+    function KnowledgeDialog({ target, t, request, close }) {
+      const grantPath = target.kind ? `${target.kind}/${encodeURIComponent(target.name)}/knowledge` : null
+      const home = grantPath ? 'grants' : 'catalog'
+      const [view, setView] = React.useState(home)
+      const [page, setPage] = React.useState(1)
+      const [grantPage, setGrantPage] = React.useState(1)
+      const [keyword, setKeyword] = React.useState('')
+      const [catalogSearch, setCatalogSearch] = React.useState('')
+      const [revision, setRevision] = React.useState(0)
+      const [pending, setPending] = React.useState()
+      const [notice, setNotice] = React.useState()
+      const [settings, setSettings] = React.useState()
+      const [grant, setGrant] = React.useState()
+      const [revoking, setRevoking] = React.useState()
+      const formId = React.useId()
+      const content = React.useRef()
+      const restoreFocus = React.useRef(false)
+      const write = React.useRef()
+      const busy = pending !== undefined
+      const catalogQuery = new URLSearchParams({ page, search: catalogSearch })
+      const catalogPath = view === 'catalog' ? `knowledge?${catalogQuery}`
+        : view === 'grant' && !grant?.existing ? `${grantPath}?available=1&${catalogQuery}` : null
+      const catalog = useKnowledgeRead(request, catalogPath, revision)
+      const grants = useKnowledgeRead(request, view === 'grants' ? `${grantPath}?page=${grantPage}` : null, revision)
+      const errorLabel = error => ({
+        'knowledge-credential-missing': 'knowledgeCredentialMissing',
+        'knowledge-invalid-settings': 'knowledgeInvalidSettings',
+        'knowledge-upstream-unavailable': 'knowledgeConnectionError',
+        'knowledge-library-unavailable': 'knowledgeInactive',
+        'knowledge-unconfigured': 'knowledgeNotConfigured',
+      })[error.code] ?? (error.status === 401 ? 'loginRequired' : error.status === 403 ? 'forbidden' : 'error')
+
+      React.useEffect(() => () => write.current?.abort(), [])
+      React.useEffect(() => {
+        if (!restoreFocus.current) return
+        restoreFocus.current = false
+        content.current?.focus()
+      }, [view])
+
+      const openView = next => {
+        restoreFocus.current = true
+        setNotice(undefined)
+        setView(next)
+      }
+      const resetSearch = () => {
+        setKeyword('')
+        setCatalogSearch('')
+        setPage(1)
+      }
+      const startSettings = () => {
+        setSettings(catalog?.data?.settings ?? { baseUrl: '', tenantId: '', credentialRef: '' })
+        openView('settings')
+      }
+      const startGrant = item => {
+        if (!item) resetSearch()
+        setGrant({ item, searchable: item ? Boolean(item.canSearch) : true, existing: Boolean(item) })
+        openView('grant')
+      }
+      const save = async (method, endpoint, body, next = view) => {
+        if (write.current) return
+        const controller = new AbortController()
+        write.current = controller
+        setPending(endpoint)
+        setNotice(undefined)
+        try {
+          const result = await request(endpoint, { method, signal: controller.signal,
+            ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) })
+          if (controller.signal.aborted) return
+          setRevoking(undefined)
+          setRevision(value => value + 1)
+          if (next !== view) openView(next)
+          setNotice({ text: result.synced === undefined ? t('knowledgeSaved') : t('knowledgeSynced').replace('{count}', result.synced) })
+        } catch (error) {
+          if (!controller.signal.aborted) setNotice({ error: errorLabel(error) })
+        } finally {
+          write.current = undefined
+          if (!controller.signal.aborted) setPending(undefined)
+        }
+      }
+
+      const status = key => h('span', { className: 'xlx-badge' }, t(key))
+      const empty = label => h('div', { className: 'xlx-knowledge-empty' },
+        h(IconFolderOpenOutlineRegular, { size: 24, 'aria-hidden': true }),
+        h('p', null, t(label)),
+      )
+      const loading = h('div', { className: 'xlx-skeleton', role: 'status', 'aria-label': t('loading') })
+      const feedback = (error, text) => h('p', { className: 'xlx-knowledge-notice', role: error ? 'alert' : 'status' },
+        error ? t(error) : text)
+      const iconAction = (label, name, Icon, action, disabled = busy) => h(
+        Tooltip, { portal: true, label: t(label) },
+        h(Button, { size: 'sm', icon: h(Icon, { size: 16 }), disabled, onClick: action, 'aria-label': `${t(label)} ${name}` }),
+      )
+      const pager = (current, canNext, goBack, goNext) => (canNext || current > 1) && h('div', { className: 'xlx-knowledge-pager' },
+        h('span', null, t('knowledgePage').replace('{page}', current)),
+        h(Button, { size: 'sm', disabled: busy || current <= 1, onClick: goBack }, t('previousStorePage')),
+        h(Button, { size: 'sm', disabled: busy || !canNext, onClick: goNext }, t('nextStorePage')),
+      )
+      const searchForm = (value, update, label, submit, reset) => h('form', {
+        className: 'xlx-knowledge-search', onSubmit: event => { event.preventDefault(); submit() },
+      },
+      h(Input, { value, onChange: event => update(event.target.value), 'aria-label': t(label), placeholder: t(label),
+        maxLength: 100, disabled: busy }),
+      h(Button, { type: 'submit', variant: 'outline', icon: h(IconSearchOutlineRegular, { size: 16 }), disabled: busy }, t('search')),
+      reset && h(Button, { type: 'button', icon: h(IconRefreshOutlineRegular, { size: 16 }), disabled: busy,
+        onClick: reset }, t('reset')))
+      const librarySearch = searchForm(keyword, setKeyword, 'knowledgeNameSearch', () => {
+        setPage(1)
+        setCatalogSearch(keyword.trim())
+      }, resetSearch)
+      const catalogPage = data => pager(page, data?.hasMore && page < 50, () => setPage(page - 1), () => setPage(page + 1))
+      const settingsButton = disabled => h(Button, { variant: 'outline', disabled,
+        icon: h(IconSettingsOutlineRegular, { size: 16 }), onClick: startSettings }, t('knowledgeSettings'))
+      const catalogBody = () => {
+        const data = catalog?.data
+        return h(React.Fragment, null,
+          h('div', { className: 'xlx-knowledge-controls' }, librarySearch,
+            h('div', { className: 'xlx-actions' },
+              settingsButton(busy || !data),
+              h(Button, { variant: 'primary', icon: h(IconRefreshOutlineRegular, { size: 16 }), disabled: busy || !data?.settings,
+                onClick: () => void save('POST', 'knowledge/sync') },
+              t(pending === 'knowledge/sync' ? 'knowledgeSyncing' : 'syncKnowledge')))),
+          !catalog ? loading : catalog.error ? feedback(errorLabel(catalog.error))
+            : data.items.length ? h('ul', { className: 'xlx-knowledge-list', 'aria-label': t('knowledge') }, data.items.map(row =>
+              h('li', { key: row.id },
+                h('div', { className: 'xlx-knowledge-row-name' }, row.name),
+                !row.active && status('knowledgeInactive'),
+              )))
+              : empty(!data.settings ? 'knowledgeNotConfigured' : catalogSearch ? 'knowledgeNoMatches' : 'noKnowledge'),
+          catalogPage(data),
+        )
+      }
+      const grantsBody = () => {
+        const data = grants?.data
+        return h(React.Fragment, null,
+          h('div', { className: 'xlx-knowledge-controls' },
+            h(Button, { variant: 'primary', icon: h(IconPlusOutlineRegular, { size: 16 }), disabled: busy,
+              onClick: () => startGrant() }, t('grantKnowledge'))),
+          !grants ? loading : grants.error ? feedback(errorLabel(grants.error))
+            : data.items.length ? h('ul', { className: 'xlx-knowledge-list', 'aria-label': t('knowledgeAccess') }, data.items.map(row =>
+              h('li', { key: row.id },
+                h('div', { className: 'xlx-knowledge-row-name' }, row.name),
+                h('div', { className: 'xlx-knowledge-item-actions' },
+                  status(!row.active ? 'knowledgeInactive' : row.canSearch ? 'knowledgeReadSearch' : 'knowledgeReadOnly'),
+                  iconAction('knowledgeEditGrant', row.name, IconEditOutlineRegular, () => startGrant(row), busy || !row.active),
+                  iconAction('revokeStore', row.name, IconTrashOutlineRegular, () => setRevoking(row))),
+              )))
+              : empty('knowledgeNoGrants'),
+          pager(grantPage, data?.hasMore && grantPage < 50, () => setGrantPage(grantPage - 1), () => setGrantPage(grantPage + 1)),
+        )
+      }
+      const grantBody = () => {
+        const data = catalog?.data
+        const options = data?.items
+        return h(React.Fragment, null,
+          !grant.existing && h(React.Fragment, null, librarySearch,
+            !catalog ? loading : catalog.error ? feedback(errorLabel(catalog.error))
+              : options.length ? h('ul', { className: 'xlx-knowledge-list', 'aria-label': t('chooseKnowledge') }, options.map(row =>
+                h('li', { className: 'xlx-knowledge-candidate', key: row.id },
+                  h('label', { className: 'xlx-knowledge-choice' },
+                    h('input', { type: 'radio', name: formId, checked: grant.item?.id === row.id, disabled: busy,
+                      onChange: () => setGrant({ ...grant, item: row }) }),
+                    h('span', null, row.name),
+                  ),
+                )))
+                : empty(catalogSearch ? 'knowledgeNoMatches' : 'knowledgeNoGrantOptions'),
+            catalogPage(data)),
+          grant.item && h('div', { className: 'xlx-knowledge-current' },
+            h('div', { className: 'xlx-knowledge-row-meta' }, t('knowledgeSelection')),
+            h('div', { className: 'xlx-knowledge-row-name' }, grant.item.name),
+            h(SegmentedControl, { id: `${formId}-grant`, label: t('permissions'), value: grant.searchable ? 'search' : 'read', disabled: busy,
+              options: [{ value: 'read', label: t('knowledgeReadOnly') }, { value: 'search', label: t('knowledgeReadSearch') }],
+              onChange: value => setGrant({ ...grant, searchable: value === 'search' }) }),
+          ),
+        )
+      }
+      const settingsBody = () => h('form', { id: formId, className: 'xlx-knowledge-form',
+        onSubmit: event => { event.preventDefault(); void save('PUT', 'knowledge', settings, home) } },
+      ...[['baseUrl', 'weknoraUrl'], ['tenantId', 'weknoraTenant'], ['credentialRef', 'weknoraCredential']].map(([key, label]) =>
+        h('label', { className: 'xlx-field', key }, t(label),
+          h(Input, { value: settings[key], onChange: event => setSettings({ ...settings, [key]: event.target.value }), disabled: busy }))))
+      const footerAction = (() => {
+        if (view === 'settings') return h(Button, { type: 'submit', form: formId, variant: 'primary',
+          disabled: busy || !settings.baseUrl.trim() || !settings.credentialRef.trim() }, t(busy ? 'saving' : 'save'))
+        if (view === 'grant') return h(Button, { variant: 'primary', disabled: busy || !grant.item,
+          onClick: () => void save('PUT', grantPath, { libraryId: grant.item.id, canSearch: grant.searchable }, home) },
+        t(busy ? 'saving' : grant.existing ? 'save' : 'grantKnowledge'))
+      })()
+      const titles = { catalog: t('knowledge'), settings: t('weknora'), grants: `${t('knowledgeAccess')} · ${target.displayName}`,
+        grant: t(grant?.existing ? 'knowledgeEditGrant' : 'grantKnowledge') }
+      return h(React.Fragment, null,
+        h(Modal, {
+          open: true, className: view === home ? 'xlx-modal xlx-knowledge-modal' : 'xlx-modal xlx-knowledge-editor',
+          contentClassName: 'xlx-modal-content', backdropBlur: false, title: titles[view], closeLabel: t(view === home ? 'close' : 'back'),
+          onClose: () => {
+            if (busy || revoking) return
+            if (view === home) close()
+            else openView(home)
+          },
+          footer: footerAction && h(React.Fragment, null,
+            h(Button, { disabled: busy, onClick: () => openView(home) }, t('cancel')), footerAction),
+        }, h('div', { className: 'xlx-modal-body xlx-knowledge-body', ref: content, tabIndex: -1 },
+          notice && !revoking && feedback(notice.error, notice.text),
+          ({ catalog: catalogBody, settings: settingsBody, grants: grantsBody, grant: grantBody })[view](),
+        )),
+        revoking && h(Modal, { open: true, title: t('revokeStore'), description: revoking.name, closeLabel: t('close'),
+          tone: 'warning', backdropBlur: false,
+          onClose: () => { if (!busy) { setRevoking(undefined); setNotice(undefined) } },
+          footer: h(React.Fragment, null,
+            h(Button, { disabled: busy, onClick: () => { setRevoking(undefined); setNotice(undefined) } }, t('cancel')),
+            h(Button, { variant: 'primary', disabled: busy, onClick: () => void save('DELETE',
+              `${grantPath}?${new URLSearchParams({ libraryId: revoking.id })}`) }, t(busy ? 'saving' : 'revokeStore'))) },
+        notice?.error ? feedback(notice.error) : null),
+      )
+    }
     function PermissionsContent({ t, useSnapshot, refresh, loadList, loadRoles, clearFeedback, save, logout, renderSlot, request, updateStoreCount }) {
       const state = useSnapshot((value) => value)
       const [dialog, setDialog] = React.useState(null)
       const [storeTarget, setStoreTarget] = React.useState(null)
+      const [knowledgeTarget, setKnowledgeTarget] = React.useState(null)
       const open = (kind) => {
         clearFeedback()
         setDialog(kind)
@@ -921,6 +1213,9 @@ window.__ModuleLoader__.load({
             )
           : null,
         state.summary ? renderSlot(SECTIONS, {}) : null,
+        state.summary ? h('section', { className: 'xlx-summary xlx-toolbar' },
+          h('h2', null, t('knowledge')),
+          h(Button, { variant: 'outline', icon: h(IconFolderOpenOutlineRegular, { size: 16 }), onClick: () => setKnowledgeTarget({}) }, t('manageKnowledge'))) : null,
         dialog
           ? h(ListDialog, {
               key: dialog,
@@ -932,10 +1227,12 @@ window.__ModuleLoader__.load({
               clearFeedback,
               save,
               openStores: setStoreTarget,
+              openKnowledge: setKnowledgeTarget,
               close: () => setDialog(null),
             })
           : null,
         storeTarget ? h(StoreAccessDialog, { target: storeTarget, t, request, updateStoreCount, close: () => setStoreTarget(null) }) : null,
+        knowledgeTarget ? h(KnowledgeDialog, { target: knowledgeTarget, t, request, close: () => setKnowledgeTarget(null) }) : null,
       )
     }
     const OAUTH_NS = 'xlxAuth.oauth'
