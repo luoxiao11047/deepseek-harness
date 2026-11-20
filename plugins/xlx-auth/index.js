@@ -80,9 +80,9 @@ export async function apply(ctx, options) {
     acceptsOAuthLogin: (audience, requestId) => oauth?.acceptsLogin(audience, requestId) ?? false,
     teamMembers: () => teamCatalog?.() ?? [],
   })
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/_xlx', handler: http.handle }), 'xlx-auth: account routes')
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/_xlx', auth: 'anonymous', handler: http.handle }), 'xlx-auth: account routes')
   for (const path of [AUTHORIZATION_PATH, AUTHORIZATION_PATH.slice(0, -1)]) {
-    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path, handler: http.handle }), 'xlx-auth: authorization login')
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path, auth: 'anonymous', handler: http.handle }), 'xlx-auth: authorization login')
   }
   ctx.effect(() => registerAuthorizationAssets(ctx.webServer), 'xlx-auth: authorization page assets')
   ctx.on('session/created', session => {

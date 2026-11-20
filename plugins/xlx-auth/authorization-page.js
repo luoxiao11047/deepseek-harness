@@ -30,7 +30,7 @@ export function registerAuthorizationAssets(server) {
     ['face-wash-bear-logo.png', 'image/png'],
   ].map(([name, type, path = assetPath + name]) => ({ path, type, body: readFileSync(new URL(name, assetRoot)) }))
   const disposers = files.map(({ path, type, body }) => server.register({
-    kind: 'exact', path,
+    kind: 'exact', path, auth: 'anonymous',
     handler(req, res) {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { allow: 'GET, HEAD' }).end()
