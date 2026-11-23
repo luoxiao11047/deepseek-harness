@@ -1,5 +1,7 @@
 # DSH 项目用户权限
 
+English | [中文](README.zh.md)
+
 插件在当前 DSH Web 服务内提供登录和授权。管理员从左侧栏的「用户权限」管理用户、角色、账号启停和密码。账号数据库独立于业务数据库和 DSH 会话存储。
 
 后台登录要求账号拥有 `admin` 角色。插件同时提供 MCP 客户端的 OAuth 授权。
@@ -29,13 +31,15 @@ pnpm dsh plugin --profile web add ./plugins/xlx-auth
 
 用户可直接打开 DSH 站点的 `/authorization/`，使用具备「使用 MCP」权限的已有账号登录。没有待授权请求时，页面会提示从 MCP 客户端发起连接。已有请求时，核对当前账号并点击「授权」。授权成功后，页面会自动回调 MCP 客户端。
 
-MCP 客户端需要支持动态注册、授权码和 S256 PKCE。客户端回调使用带显式端口的回环地址，主机名须与 DSH 登录页不同，例如 `http://127.0.0.1:8787/callback`。
+MCP 客户端需要支持动态注册、授权码和 S256 PKCE。本机客户端使用带显式端口的回环回调，主机名须与 DSH 登录页不同，例如 `http://127.0.0.1:8787/callback`。HTTPS `/dsh/mcp` 也接受 WorkBuddy 和 CodeBuddy 官方白名单内的云端 HTTPS 回调。
 
-访问令牌有效期为一小时。重启 DSH Web、关闭 MCP 或更改资源地址会使当前令牌失效，客户端须重新授权。动态注册的客户端 ID 按资源地址保存在账号数据库旁的 SQLite 文件中。
+访问凭据有效期为一小时。重启 DSH Web 或停用 MCP 会使访问凭据失效。WorkBuddy 云端客户端可用轮换式刷新凭据换取新访问凭据，每次刷新会检查当前账号。刷新凭据有效期为 30 天，摘要与客户端 ID 一起按资源地址保存在账号数据库旁的 SQLite 文件中。本机客户端在访问凭据失效时重新授权。
 
 ## 用户和角色
 
-首次安装创建 `admin` 和 `user` 两个角色，其他角色在「管理角色」手动添加。新建用户时手动选择角色。旧版的 `member` 会迁移为 `user` 并保留授权。如果已存在 `user`，两个角色各自保留。详见[角色编码迁移指南](../../docs/upgrade-guide/v0.2.2-rc.2/xlx-default-user-role/guide.zh.md)。
+在「用户权限 → 用户管理」新增或编辑用户时可以填写昵称。OAuth 授权页和账号专属工作区用昵称显示身份。未填写时显示「用户」加账号编号。用户名用于登录和管理操作。修改昵称会同步账号专属工作区标题，原目录和会话继续使用。
+
+首次安装创建 `admin` 和 `user` 两个角色，其他角色在「管理角色」手动添加。新建用户时手动选择角色。旧版的 `member` 会迁移为 `user` 并保留授权。如果已存在 `user`，两个角色各自保留。详见[角色编码迁移指南](../../docs/upgrade-guide/v0.2.2-rc.2/xlx-default-user-role/guide.md)。
 
 创建角色时填写显示名称和唯一编码，例如「公司员工」和 `company-staff`。名称支持中文，可单独修改。编码以小写英文字母开头，可包含小写英文字母、数字、下划线和短横线，创建后用于用户分配、门店及智能体授权。角色列表和角色选择支持名称或编码的前缀查询。
 
@@ -57,9 +61,9 @@ MCP 客户端需要支持动态注册、授权码和 S256 PKCE。客户端回调
 
 在「添加门店」可按门店编号、加盟商、门店代码或地址搜索，支持全选本页和跨页选择，单次最多授权 100 家。Doris 提供只读门店目录，绑定记录保存在当前项目的 SQLite 中。
 
-智能体团队的 `team_database` 使用会话归属账号的实时授权。为每张开放的业务表指定存放同一业务门店编号的字段，才能执行数据查询。详见[智能体团队数据库配置](../xlx-agent-team/README.zh.md#use-this-package)。
+智能体团队的 `team_database` 使用会话归属账号的实时授权。为每张开放的业务表指定存放同一业务门店编号的字段，才能执行数据查询。详见[智能体团队数据库配置](../xlx-agent-team/README.md#use-this-package)。
 
-在安装的 `xlx-auth` 插件目录中（与 `index.js` 同级）创建 `database.json`。源码运行时路径为 `plugins/xlx-auth/database.json`。按下面的格式填写连接参数并重启 Web。使用可读取 `mds_franchisee` 和 `mds_franchisee_extend` 的只读账号。`passwordRef` 指定 DSH 凭据名称，也可使用同名环境变量。默认开启 TLS 并校验服务端证书。`tls` 设为 `false` 时 Doris 连接使用未加密的 MySQL 协议。不配置目录时仍可查看或撤销已有绑定。部署或重新安装插件时需单独放置此配置文件。已有配置的部署按[迁移指南](../../docs/upgrade-guide/v0.2.2-rc.2/xlx-auth-database-config/guide.zh.md)搬移配置。
+在安装的 `xlx-auth` 插件目录中（与 `index.js` 同级）创建 `database.json`。源码运行时路径为 `plugins/xlx-auth/database.json`。按下面的格式填写连接参数并重启 Web。使用可读取 `mds_franchisee` 和 `mds_franchisee_extend` 的只读账号。`passwordRef` 指定 DSH 凭据名称，也可使用同名环境变量。默认开启 TLS 并校验服务端证书。`tls` 设为 `false` 时 Doris 连接使用未加密的 MySQL 协议。不配置目录时仍可查看或撤销已有绑定。部署或重新安装插件时需单独放置此配置文件。已有配置的部署按[迁移指南](../../docs/upgrade-guide/v0.2.2-rc.2/xlx-auth-database-config/guide.md)搬移配置。
 
 ```json
 {
@@ -77,7 +81,7 @@ MCP 客户端需要支持动态注册、授权码和 S256 PKCE。客户端回调
 
 在智能体团队中创建「店长 AI 助手」和「员工 AI 助手」，记下各自的成员 ID。在「管理角色」用编码 `store_manager` 和 `employee` 新建对应角色，启用「使用 MCP」，在每个角色的「授权智能体」中勾选自己的助手。店长一般按账号绑店，员工可继承角色门店并按账号补充。
 
-在 `DSH_XLX_AUTH_CONFIG` 指向的账号 JSON 中加入 `"storeAssistants": { "store_manager": "manager-assistant", "employee": "employee-assistant" }`，把示例值替换成实际成员 ID，重启 Web 后在 MCP 客户端刷新工具。配置中的助手由 `dsh_store_message` 分派。
+在 `DSH_XLX_AUTH_CONFIG` 指向的账号 JSON 中加入 `"storeAssistants": { "store_manager": "manager-assistant", "employee": "employee-assistant" }`，把示例值替换成实际成员 ID，重启 Web 后在 MCP 客户端刷新工具。配置中的助手由 `dsh_store_message` 分派。业务回复省略数据库、表结构和后台排查详情。每个 MCP 账号复用一个门店业务会话，会话在后台记录原问题及对外业务回复。
 
 普通 MCP 对话使用 `dsh_create_session` 和 `dsh_send_message`。新会话默认启用团队协作，已有会话在首次收到 MCP 消息时应用默认值。已保存的团队开关优先。主智能体按职责从当前账号获授权的成员中委派任务。
 

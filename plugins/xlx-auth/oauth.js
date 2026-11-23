@@ -54,6 +54,7 @@ export async function installOAuth(ctx, accounts, initialResource) {
   ctx.effect(() => () => http.close(), 'xlx-auth: settings request lifetimes')
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: SETTINGS_PATH, auth: 'anonymous', handler: http.handle }), 'xlx-auth: settings')
   for (const [path, method] of [
+    ['/.well-known/oauth-protected-resource', 'metadata'],
     [MCP_METADATA_PATH, 'metadata'],
     ['/mcp', 'handle'],
     ...ISSUER_ROUTES.map(path => [path, 'issuer']),

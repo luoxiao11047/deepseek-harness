@@ -2,6 +2,16 @@
 
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
+## Skill 优先与源码审批
+
+业务流程、查询口径、工具使用顺序和回复格式，优先通过 Skill 或项目已有配置实现。项目审查按只读方式进行。
+
+确需修改源码时，先向用户说明现有 Skill 或配置缺少的能力、拟修改的文件、改动范围、影响和验证方式。收到用户明确确认后，再开始实施已确认的源码改动。需要扩大范围时重新确认。
+
+## 服务器发布与镜像清理
+
+每次更新服务器镜像，验证新版本运行正常且业务入口可用后，删除本项目已被替换且没有容器引用的旧发布镜像。清理范围仅限本项目的旧发布镜像。发布失败时保留可回滚的镜像。
+
 ## Pre-stable APIs and released Session data
 
 Public APIs are pre-stable; update every consumer. Follow [version/status](docs/session-format-status.md) and [type acknowledgements](docs/cookbook/reviewing-persistence-type-changes.md). [Adjacent migration](.agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md) may add a version-named successor but never move, overwrite, or delete committed generations; predecessors imply neither fallback nor downgrade support. SQLite uses monotonic `SCHEMA_VERSION`.

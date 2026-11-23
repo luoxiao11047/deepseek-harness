@@ -57,6 +57,8 @@ For example, approve `orders` only after verifying its actual columns, then conf
 
 For requests from the [XLX Auth store tool](../xlx-auth/oauth-mcp.js), each child retains the selected stores for that request. Its database tool rechecks the account's role and store grants, and rejects store IDs outside that selection. Routed children can load their own enabled skills and use their approved database tool and directory data.
 
+When a store assistant has a dedicated 快递100 binding and the approved order columns, it can list orders across all selected stores using `team_store_tracking`. The default range is today and the preceding 14 days in Beijing time. The order list uses creation time and returns a continuation cursor for the remaining pages. Each verified waybill includes all available tracking events in chronological order. An exact waybill returns the same history for one shipment. Order payment status does not affect tracking eligibility.
+
 ### Server installation
 
 Build the plugin locally with the commands above, then create the distributable archive:

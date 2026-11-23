@@ -86,20 +86,20 @@ export function authorizationLogin(query, error) {
 }
 
 /**
- * @param {{username?: string, callback?: URL, message?: string, error?: boolean}} details Authorization account or request status.
+ * @param {{nickname?: string, callback?: URL, message?: string, error?: boolean}} details Authorization display name or request status.
  * @returns {string} Confirmation document with available actions.
  */
-export function authorizationConfirmation({ username, callback, message, error }) {
-  const identity = username ? `<div class="confirmation-account">
+export function authorizationConfirmation({ nickname, callback, message, error }) {
+  const identity = nickname ? `<div class="confirmation-account">
     <span class="confirmation-avatar">${account}</span>
     <div class="confirmation-identity">
-      <strong>${escapeHtml(username)}</strong>
+      <strong>${escapeHtml(nickname)}</strong>
     </div>
   </div>` : ''
   const actions = callback ? `<form method="post">
     <button class="submit-button primary" type="submit" name="decision" value="allow"><span>授权</span>${arrow}</button>
     <div class="secondary-actions"><button class="text-button" type="submit" name="decision" value="deny">拒绝授权</button></div>
-  </form>` : username ? `<button class="submit-button primary is-disabled" type="button" disabled><span>授权</span>${arrow}</button>
+  </form>` : nickname ? `<button class="submit-button primary is-disabled" type="button" disabled><span>授权</span>${arrow}</button>
     <form class="secondary-actions" method="post" action="${AUTHORIZATION_PATH}?action=logout">
       <button class="text-button" type="submit">切换账号</button>
     </form>` : ''

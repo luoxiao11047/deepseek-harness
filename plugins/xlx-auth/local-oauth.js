@@ -4,6 +4,7 @@ import OAuth2Server from '@node-oauth/oauth2-server'
 import { readBody, readJson, sendJson } from './oauth-http.js'
 import { showConsent, showConsentSuccess } from './consent-page.js'
 import { AUTHORIZATION_PATH } from './config.js'
+import { allowMachineOrigin, workBuddyClient, workBuddyResource } from './workbuddy-oauth.js'
 
 const PREFIX = '/_xlx_oauth'
 const AUTHORIZE = PREFIX + '/authorize'
@@ -18,6 +19,8 @@ const SCOPE = 'mcp'
 const APPROVAL_MS = 10 * 60 * 1000
 const MAX_PENDING = 256
 const MAX_GRANTS = 4096
+const REFRESH_GRANT = 'refresh_token'
+const REFRESH_LIFETIME_SECONDS = 30 * 24 * 60 * 60
 const hash = value => createHash('sha256').update(value).digest('base64url')
 const random = () => randomBytes(32).toString('base64url')
 
@@ -57,14 +60,29 @@ export function createLocalOAuth(resource, accounts, clients) {
     const attempt = pending.get(id)
     if (!closed && attempt && attempt.expiresAt > Date.now()) return attempt
   }
-  const currentAccount = user => accounts.enabledHarnessAccount(user.username)?.id === user.id
+  const currentAccount = user => accounts.enabledHarnessAccount(user.username)?.id === user.id &&
+    (user.accountKey === undefined || accounts.oauthAccountKey(user.id) === user.accountKey)
+  const clientFor = id => {
+    const client = clients.get(resource.href, id)
+    if (client && workBuddyClient(resource, client.name, client.redirectUris)) {
+      return { ...client, grants: [...client.grants, REFRESH_GRANT] }
+    }
+    return client
+  }
+  const resourceMatches = (client, value) => value === resource.href ||
+    (value === undefined && client?.grants.includes(REFRESH_GRANT))
   const model = {
     getClient(id, secret) {
-      if (!secret) return clients.get(resource.href, id)
+      if (!secret) return clientFor(id)
     },
     saveAuthorizationCode(code, client, user) {
       prune(codes)
       if (closed || codes.size >= MAX_GRANTS) throw new Error('Authorization code capacity exhausted')
+      if (client.grants.includes(REFRESH_GRANT)) {
+        const accountKey = accounts.oauthAccountKey(user.id)
+        if (!accountKey) throw new Error('Cloud account is unavailable')
+        user = { ...user, accountKey }
+      }
       codes.set(hash(code.authorizationCode), { ...code, authorizationCode: undefined, client, user })
       return code
     },
@@ -77,9 +95,28 @@ export function createLocalOAuth(resource, accounts, clients) {
     },
     saveToken(token, client, user) {
       prune(tokens)
-      if (closed || tokens.size >= MAX_GRANTS) throw new Error('Access token capacity exhausted')
+      if (closed || tokens.size >= MAX_GRANTS || !currentAccount(user)) throw new Error('Could not issue access token')
+      if (token.refreshToken && !clients.saveRefresh(resource.href, hash(token.refreshToken), client.id, user, token.refreshTokenExpiresAt.getTime())) {
+        throw new Error('Refresh token capacity exhausted')
+      }
       tokens.set(hash(token.accessToken), { user, expiresAt: token.accessTokenExpiresAt.getTime() })
       return { ...token, client, user }
+    },
+    generateRefreshToken(client) {
+      if (client.grants.includes(REFRESH_GRANT)) return random()
+    },
+    getRefreshToken(refreshToken) {
+      if (closed) return
+      const saved = clients.lookupRefresh(resource.href, hash(refreshToken))
+      if (!saved) return
+      const user = { id: saved.userId, username: saved.username, accountKey: saved.accountKey }
+      const client = clientFor(saved.clientId)
+      if (client?.grants.includes(REFRESH_GRANT) && currentAccount(user)) {
+        return { client, user, refreshToken, refreshTokenExpiresAt: new Date(saved.expiresAt), scope: [SCOPE] }
+      }
+    },
+    revokeToken(token) {
+      return !closed && clients.consumeRefresh(resource.href, hash(token.refreshToken))
     },
   }
   const oauth = new OAuth2Server({
@@ -87,7 +124,8 @@ export function createLocalOAuth(resource, accounts, clients) {
     requirePKCE: true,
     allowEmptyState: true,
     accessTokenLifetime: 3600,
-    requireClientAuthentication: { authorization_code: false },
+    refreshTokenLifetime: REFRESH_LIFETIME_SECONDS,
+    requireClientAuthentication: { authorization_code: false, refresh_token: false },
   })
 
   function register(res, input) {
@@ -96,24 +134,26 @@ export function createLocalOAuth(resource, accounts, clients) {
       || ![undefined, 'none'].includes(input.token_endpoint_auth_method)) {
       return sendJson(res, 400, { error: 'invalid_client_metadata' })
     }
-    if (redirects.some(value => {
+    const name = typeof input.client_name === 'string' ? input.client_name.trim() : 'MCP 客户端'
+    if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/u.test(name)) {
+      return sendJson(res, 400, { error: 'invalid_client_metadata' })
+    }
+    const cloud = redirects.every(value => typeof value === 'string' && value.length <= 512) &&
+      workBuddyClient(resource, name, redirects)
+    if (!cloud && redirects.some(value => {
       const url = typeof value === 'string' && value.length <= 512 && URL.parse(value)
       // Browser cookies are scoped to a host across ports, so callbacks cannot share the sign-in host.
       return !url || !['http:', 'https:'].includes(url.protocol) || !LOOPBACK.includes(url.hostname)
         || url.hostname === resource.hostname
         || !url.port || url.username || url.password || url.hash || url.href !== value
     })) return sendJson(res, 400, { error: 'invalid_redirect_uri' })
-    const name = typeof input.client_name === 'string' ? input.client_name.trim() : 'MCP 客户端'
-    if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/u.test(name)) {
-      return sendJson(res, 400, { error: 'invalid_client_metadata' })
-    }
     const client = clients.add(resource.href, name, [...new Set(redirects)].sort())
     if (!client) return sendJson(res, 503, { error: 'temporarily_unavailable' })
     sendJson(res, 201, {
       client_id: client.id,
       client_name: client.name,
       redirect_uris: client.redirectUris,
-      grant_types: client.grants,
+      grant_types: cloud ? [...client.grants, REFRESH_GRANT] : client.grants,
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
     })
@@ -121,9 +161,9 @@ export function createLocalOAuth(resource, accounts, clients) {
 
   async function authorize(req, res, query) {
     if (req.method === 'GET' && !Object.hasOwn(query, 'request')) {
-      const client = clients.get(resource.href, query.client_id ?? '')
+      const client = clientFor(query.client_id ?? '')
       if (!client || !client.redirectUris.includes(query.redirect_uri) || query.response_type !== 'code'
-        || query.resource !== resource.href || (query.scope ?? SCOPE) !== SCOPE
+        || !resourceMatches(client, query.resource) || (query.scope ?? SCOPE) !== SCOPE
         || query.code_challenge_method !== 'S256' || !/^[\w-]{43}$/.test(query.code_challenge ?? '')
         || (query.state?.length ?? 0) > 1024) {
         return showConsent(res, 400, '授权请求无效，请回到 MCP 客户端重新连接。')
@@ -152,7 +192,7 @@ export function createLocalOAuth(resource, accounts, clients) {
       }
       attempt.loginId = login.loginId
       return showConsent(res, 200, undefined, {
-        username: login.account.username,
+        nickname: login.nickname,
         callback: new URL(attempt.query.redirect_uri),
       })
     }
@@ -183,12 +223,19 @@ export function createLocalOAuth(resource, accounts, clients) {
   }
 
   async function dispatch(req, res) {
-    if (closed || req.headers.host?.toLowerCase() !== resource.host
-      || (req.headers.origin && req.headers.origin !== resource.origin)) {
+    if (closed || req.headers.host?.toLowerCase() !== resource.host) {
       return sendJson(res, 403, { error: 'untrusted-origin' })
     }
     const url = new URL(req.url, resource.origin)
     if (url.origin !== resource.origin) return sendJson(res, 400, { error: 'invalid_request' })
+    const machine = url.pathname === METADATA || url.pathname === REGISTER || url.pathname === TOKEN
+    if (machine) {
+      const methods = url.pathname === METADATA ? 'GET, OPTIONS' : 'POST, OPTIONS'
+      if (!allowMachineOrigin(req, res, resource, methods)) return sendJson(res, 403, { error: 'untrusted-origin' })
+      if (req.method === 'OPTIONS') return res.writeHead(204, { 'cache-control': 'no-store' }).end()
+    } else if (req.headers.origin && req.headers.origin !== resource.origin) {
+      return sendJson(res, 403, { error: 'untrusted-origin' })
+    }
     if (url.pathname === METADATA && req.method === 'GET') {
       return sendJson(res, 200, {
         issuer: resource.origin,
@@ -197,7 +244,7 @@ export function createLocalOAuth(resource, accounts, clients) {
         registration_endpoint: resource.origin + REGISTER,
         scopes_supported: [SCOPE],
         response_types_supported: ['code'],
-        grant_types_supported: ['authorization_code'],
+        grant_types_supported: workBuddyResource(resource) ? ['authorization_code', REFRESH_GRANT] : ['authorization_code'],
         token_endpoint_auth_methods_supported: ['none'],
         code_challenge_methods_supported: ['S256'],
         authorization_response_iss_parameter_supported: true,
@@ -211,7 +258,10 @@ export function createLocalOAuth(resource, accounts, clients) {
     if (url.pathname === REGISTER && req.method === 'POST') return register(res, await readJson(req))
     if (url.pathname === TOKEN && req.method === 'POST') {
       const body = params(new URLSearchParams(await readBody(req, FORM)))
-      if (!body || body.grant_type !== 'authorization_code' || body.resource !== resource.href || !body.redirect_uri) {
+      const client = body?.client_id ? clientFor(body.client_id) : undefined
+      if (!body || !resourceMatches(client, body.resource) || !['authorization_code', REFRESH_GRANT].includes(body.grant_type)
+        || (body.grant_type === 'authorization_code' && !body.redirect_uri)
+        || (body.grant_type === REFRESH_GRANT && (!client?.grants.includes(REFRESH_GRANT) || (body.scope ?? SCOPE) !== SCOPE))) {
         return sendJson(res, 400, { error: 'invalid_request' })
       }
       const request = new OAuth2Server.Request({ method: 'POST', headers: req.headers, query: {}, body })
@@ -234,7 +284,7 @@ export function createLocalOAuth(resource, accounts, clients) {
     },
     authorizeToken(value) {
       const token = !closed && tokens.get(hash(value))
-      if (token && token.expiresAt > Date.now()) return token
+      if (token && token.expiresAt > Date.now() && currentAccount(token.user)) return token
     },
     handle(req, res) {
       const task = dispatch(req, res).catch(error => {

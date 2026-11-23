@@ -11,6 +11,7 @@ import { createStoreDirectory } from './store-directory.js'
 import { AUTHORIZATION_PATH } from './config.js'
 import { registerAuthorizationAssets } from './authorization-page.js'
 import { createStoreAssistant } from './store-assistant.js'
+import { openStoreConversations } from './store-conversations.js'
 import { createKnowledgeService } from './knowledge-service.js'
 import { createWeKnoraClient } from './weknora.js'
 
@@ -45,15 +46,36 @@ export async function apply(ctx, options) {
   ctx.effect(() => () => store.close(), 'xlx-auth: authorization database')
   const peers = new Map()
   const provisioning = new Map()
+  const applyWorkspaceNickname = async ({ workspaceId, directory, nickname }) => {
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace?.path === directory && workspace.title !== nickname) await workspace.setTitle(nickname)
+  }
+  const refreshWorkspaceNickname = async userId => {
+    const assignment = store.workspaceNickname(userId)
+    if (assignment) await applyWorkspaceNickname(assignment)
+  }
+  const syncWorkspaceNickname = async userId => {
+    await provisioning.get(userId)
+    await refreshWorkspaceNickname(userId)
+  }
+  for (let afterUserId = 0; ;) {
+    const assignments = store.workspaceNicknames(afterUserId)
+    const last = assignments.at(-1)
+    if (!last) break
+    await Promise.all(assignments.map(applyWorkspaceNickname))
+    afterUserId = last.userId
+  }
   const provisionWorkspace = async user => {
     if (provisioning.has(user.id)) return provisioning.get(user.id)
     const work = (async () => {
       const existing = store.workspace(user.id)
-      if (existing && ctx.workspaceRegistry.get(existing.id)) return
-      const directory = join(config.workspacesDirectory, String(user.id))
-      await mkdir(directory, { recursive: true })
-      const workspace = await ctx.workspaceRegistry.create(directory, user.username)
-      store.assignWorkspace(user.id, workspace.id, workspace.path)
+      if (!existing || !ctx.workspaceRegistry.get(existing.id)) {
+        const directory = join(config.workspacesDirectory, String(user.id))
+        await mkdir(directory, { recursive: true })
+        const workspace = await ctx.workspaceRegistry.create(directory, user.nickname)
+        store.assignWorkspace(user.id, workspace.id, workspace.path)
+      }
+      await refreshWorkspaceNickname(user.id)
     })()
     provisioning.set(user.id, work)
     try { await work } finally { provisioning.delete(user.id) }
@@ -72,11 +94,17 @@ export async function apply(ctx, options) {
   let oauth
   let teamCatalog
   let storeTeam
-  const runStoreAssistant = createStoreAssistant(config.storeAssistants, {
+  const storeBusiness = createStoreAssistant(config.storeAssistants, {
     store, directory: storeDirectory, getTeam: () => storeTeam,
   })
+  const conversations = storeBusiness && openStoreConversations(
+    config.database + '.store-conversations.sqlite', store, id => ctx.sessionController.resolveAgent(id),
+  )
+  if (conversations) ctx.effect(() => () => conversations.close(), 'xlx-auth: MCP store conversations')
+  const runStoreAssistant = conversations && ((account, args, create, signal) =>
+    conversations.run(account, create, open => storeBusiness(account, args, open, signal)))
   const http = createAccountHttp({
-    store, revoke, storeDirectory, knowledge, secure: ctx.webServer.protocol === 'https:',
+    store, revoke, syncWorkspaceNickname, storeDirectory, knowledge, secure: ctx.webServer.protocol === 'https:',
     acceptsOAuthLogin: (audience, requestId) => oauth?.acceptsLogin(audience, requestId) ?? false,
     teamMembers: () => teamCatalog?.() ?? [],
   })
@@ -178,11 +206,13 @@ export async function apply(ctx, options) {
         manageAccounts: Boolean(user?.manageAccounts),
         ...(user?.useHarness && {
           account: { id: user.id, username: user.username },
+          nickname: user.nickname,
           loginId: createHash('sha256').update(token).digest('base64url'),
         }),
       }
     },
     enabledHarnessAccount: username => store.enabledHarnessAccount(username),
+    oauthAccountKey: id => store.oauthAccountKey(id),
     workspace: id => store.workspace(id),
     bindings: user => accountBindings(store, user),
     provisionWorkspace,

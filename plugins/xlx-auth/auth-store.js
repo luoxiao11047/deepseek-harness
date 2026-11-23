@@ -10,6 +10,7 @@ const scryptAsync = promisify(scrypt)
 const derive = (password, salt) => scryptAsync(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 40 * 1024 * 1024 })
 const dummySalt = randomBytes(16)
 const dummyHash = randomBytes(64)
+const SCHEMA_VERSION = 10
 const schema = `
   CREATE TABLE users (
     id INTEGER PRIMARY KEY,
@@ -41,12 +42,13 @@ const schema = `
 `
 
 const account = `
-  SELECT u.id, u.username, u.enabled, u.password_hash, u.password_salt,
+  SELECT u.id, u.username, u.nickname, u.enabled, u.password_hash, u.password_salt,
     EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.name = ur.role_name
       WHERE ur.user_id = u.id AND r.use_harness = 1) AS useHarness,
     EXISTS (SELECT 1 FROM user_roles ur
       WHERE ur.user_id = u.id AND ur.role_name = ?) AS manageAccounts
   FROM users u
+  WHERE u.deleted_at IS NULL
 `
 
 const ownershipSchema = `
@@ -100,6 +102,19 @@ const roleDisplayNameSchema = `
   CREATE INDEX roles_by_display_name ON roles(display_name COLLATE NOCASE);
   PRAGMA user_version = 6;
 `
+const retiredAccountSchema = `
+  ALTER TABLE users ADD COLUMN deleted_at INTEGER;
+  PRAGMA user_version = 9;
+`
+const userNicknameSchema = `
+  ALTER TABLE users ADD COLUMN nickname TEXT;
+  PRAGMA user_version = ${SCHEMA_VERSION};
+`
+const ownedWorkspaceNames = `
+  SELECT u.id, u.nickname, w.workspace_id AS workspaceId, w.directory
+  FROM user_workspaces w JOIN users u ON u.id = w.user_id
+  WHERE u.deleted_at IS NULL
+`
 const USER_ROLE = 'user'
 const LEGACY_MEMBER_ROLE = 'member'
 
@@ -126,6 +141,14 @@ function migrateDefaultUserRole(db) {
 function roleTeamMembers(role) {
   if (role.team_members !== null) return JSON.parse(role.team_members)
   return role.name === ADMIN_ROLE ? null : []
+}
+
+function nicknameOf({ id, nickname }) {
+  return nickname ?? `用户 ${id}`
+}
+
+function workspaceName(row) {
+  return { userId: row.id, workspaceId: row.workspaceId, directory: row.directory, nickname: nicknameOf(row) }
 }
 
 function hashToken(token) {
@@ -188,7 +211,7 @@ export async function openAuthStore(config) {
     transaction(() => {
       const { user_version: version } = db.prepare('PRAGMA user_version').get()
       if (version === 0) db.exec(schema)
-      else if (![1, 2, 3, 4, 5, 6, 7, 8].includes(version)) throw new Error('xlx-auth: unsupported authorization database version')
+      else if (version < 1 || version > SCHEMA_VERSION) throw new Error('xlx-auth: unsupported authorization database version')
       if (version < 2) db.exec(ownershipSchema)
       if (version < 3) db.exec(teamGrantsSchema)
       if (version < 4) db.exec(storeGrantsSchema)
@@ -196,6 +219,8 @@ export async function openAuthStore(config) {
       if (version < 6) db.exec(roleDisplayNameSchema)
       if (version < 7) migrateDefaultUserRole(db)
       if (version < 8) db.exec(knowledgeSchema)
+      if (version < 9) db.exec(retiredAccountSchema)
+      if (version < SCHEMA_VERSION) db.exec(userNicknameSchema)
     })
     if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
       const password = process.env.DSH_XLX_BOOTSTRAP_PASSWORD
@@ -220,8 +245,9 @@ export async function openAuthStore(config) {
     throw error
   }
 
-  const find = db.prepare(account + ' WHERE u.username = ?')
-  const userByName = db.prepare('SELECT id, enabled FROM users WHERE username = ?')
+  const find = db.prepare(account + ' AND u.username = ?')
+  const userByName = db.prepare('SELECT id, enabled FROM users WHERE username = ? AND deleted_at IS NULL')
+  const oauthPasswordSalt = db.prepare('SELECT password_salt FROM users WHERE id = ? AND enabled = 1')
   const roleByName = db.prepare('SELECT name AS id, 1 AS enabled FROM roles WHERE name = ?')
   const storeTables = {
     users: { table: 'user_store_grants', key: 'user_id', find: userByName },
@@ -267,7 +293,7 @@ export async function openAuthStore(config) {
     GROUP BY store_id ORDER BY store_id LIMIT ?
   `)
   const enabledHarnessAccount = db.prepare(`
-    SELECT a.id, a.username, (
+    SELECT a.id, a.username, a.nickname, (
       a.manageAccounts
       OR EXISTS (SELECT 1 FROM user_store_grants d WHERE d.user_id = a.id)
       OR EXISTS (
@@ -279,7 +305,7 @@ export async function openAuthStore(config) {
     WHERE a.username = ? AND a.enabled = 1 AND a.useHarness = 1
   `)
   const byLogin = db.prepare(`
-    SELECT l.expires_at, a.id, a.username, a.enabled, a.useHarness, a.manageAccounts
+    SELECT l.expires_at, a.id, a.username, a.nickname, a.enabled, a.useHarness, a.manageAccounts
     FROM logins l JOIN (${account}) a ON a.id = l.user_id
     WHERE l.token_hash = ? AND l.audience = ? AND l.expires_at > ?
   `)
@@ -293,6 +319,8 @@ export async function openAuthStore(config) {
     )
   `)
   const adminTeamRole = db.prepare('SELECT name, team_members FROM roles WHERE name = ?')
+  const byWorkspaceUser = db.prepare(ownedWorkspaceNames + ' AND w.user_id = ?')
+  const pageWorkspaceUsers = db.prepare(ownedWorkspaceNames + ' AND w.user_id > ? ORDER BY w.user_id LIMIT ?')
 
   return {
     knowledge: openKnowledgeStore(db, transaction),
@@ -346,10 +374,21 @@ export async function openAuthStore(config) {
     },
     enabledHarnessAccount(username) {
       const user = enabledHarnessAccount.get(ADMIN_ROLE, username)
-      if (user) return { ...user, hasMcpStoreAccess: Boolean(user.hasMcpStoreAccess) }
+      if (user) return { ...user, nickname: nicknameOf(user), hasMcpStoreAccess: Boolean(user.hasMcpStoreAccess) }
+    },
+    oauthAccountKey(id) {
+      const row = oauthPasswordSalt.get(id)
+      if (row) return createHash('sha256').update(row.password_salt).digest('base64url')
     },
     workspace(userId) {
       return db.prepare('SELECT workspace_id AS id, directory FROM user_workspaces WHERE user_id = ?').get(userId)
+    },
+    workspaceNickname(userId) {
+      const row = byWorkspaceUser.get(userId)
+      if (row) return workspaceName(row)
+    },
+    workspaceNicknames(afterUserId) {
+      return pageWorkspaceUsers.all(afterUserId, STORE_PAGE_SIZE).map(workspaceName)
     },
     assignWorkspace(userId, workspaceId, directory) {
       db.prepare(
@@ -420,6 +459,7 @@ export async function openAuthStore(config) {
         return {
           id: user.id,
           username: user.username,
+          nickname: nicknameOf(user),
           useHarness: Boolean(user.useHarness),
           manageAccounts: Boolean(user.manageAccounts),
           expiresAt: user.expires_at,
@@ -430,7 +470,7 @@ export async function openAuthStore(config) {
     },
     summary() {
       return {
-        users: db.prepare('SELECT count(*) AS total FROM users').get().total,
+        users: db.prepare('SELECT count(*) AS total FROM users WHERE deleted_at IS NULL').get().total,
         roles: db.prepare('SELECT count(*) AS total FROM roles').get().total,
       }
     },
@@ -439,7 +479,7 @@ export async function openAuthStore(config) {
       // Identifiers come only from the route's closed users/roles choice.
       const table = users ? 'users' : 'roles'
       const name = users ? 'username' : 'name'
-      const filters = []
+      const filters = users ? ['deleted_at IS NULL'] : []
       const values = []
       if (search) {
         const code = search.toLowerCase()
@@ -457,7 +497,7 @@ export async function openAuthStore(config) {
       }
       const where = filters.length ? `WHERE ${filters.join(' AND ')}` : ''
       const total = db.prepare(`SELECT count(*) AS total FROM ${table} ${where}`).get(...values).total
-      const columns = users ? 'id, username, enabled' : 'name, display_name, use_harness, team_members'
+      const columns = users ? 'id, username, nickname, enabled' : 'name, display_name, use_harness, team_members'
       const rows = db
         .prepare(`SELECT ${columns} FROM ${table} ${where ? `${where} AND` : 'WHERE'} ${name} > ? ORDER BY ${name} LIMIT ?`)
         .all(...values, after, limit + 1)
@@ -501,7 +541,7 @@ export async function openAuthStore(config) {
         items: visible.map(row => {
           if (!users) return { name: row.name, displayName: row.display_name, useHarness: Boolean(row.use_harness), manageAccounts: row.name === ADMIN_ROLE, teamMembers: roleTeamMembers(row), storeCount: storesByUser.get(row.name) ?? 0 }
           const roles = rolesByUser.get(row.id) ?? []
-          return { username: row.username, enabled: Boolean(row.enabled), roles: roles.map(([code]) => code), roleLabels: Object.fromEntries(roles), storeCount: storesByUser.get(row.id) ?? 0 }
+          return { username: row.username, nickname: nicknameOf(row), enabled: Boolean(row.enabled), roles: roles.map(([code]) => code), roleLabels: Object.fromEntries(roles), storeCount: storesByUser.get(row.id) ?? 0 }
         }),
         total,
         next: more ? visible.at(-1)[name] : null,
@@ -509,7 +549,7 @@ export async function openAuthStore(config) {
     },
     list() {
       const roles = db.prepare('SELECT name, display_name, use_harness, team_members FROM roles ORDER BY name').all()
-      const users = db.prepare('SELECT id, username, enabled FROM users ORDER BY username').all()
+      const users = db.prepare('SELECT id, username, nickname, enabled FROM users WHERE deleted_at IS NULL ORDER BY username').all()
       const grants = db.prepare('SELECT user_id, role_name FROM user_roles ORDER BY role_name').all()
       const namesByUser = new Map()
       for (const grant of grants) {
@@ -527,6 +567,7 @@ export async function openAuthStore(config) {
         })),
         users: users.map((u) => ({
           username: u.username,
+          nickname: nicknameOf(u),
           enabled: Boolean(u.enabled),
           roles: namesByUser.get(u.id) ?? [],
         })),
@@ -560,17 +601,19 @@ export async function openAuthStore(config) {
         const { id } = db
           .prepare(
             `
-          INSERT INTO users (username, password_hash, password_salt, enabled) VALUES (?, ?, ?, ?)
+          INSERT INTO users (username, password_hash, password_salt, enabled, nickname) VALUES (?, ?, ?, ?, ?)
           ON CONFLICT (username) DO UPDATE SET password_hash = excluded.password_hash,
-            password_salt = excluded.password_salt, enabled = excluded.enabled RETURNING id
+            password_salt = excluded.password_salt, enabled = excluded.enabled,
+            nickname = COALESCE(excluded.nickname, users.nickname) RETURNING id
         `,
           )
-          .get(username, hash, salt, Number(user.enabled))
+          .get(username, hash, salt, Number(user.enabled), user.nickname ?? null)
         db.prepare('DELETE FROM user_roles WHERE user_id = ?').run(id)
         const grant = db.prepare('INSERT INTO user_roles (user_id, role_name) VALUES (?, ?)')
         for (const role of user.roles) grant.run(id, role)
         if (!requireAdmin()) throw new CatalogError('last-administrator')
         db.prepare('DELETE FROM logins WHERE user_id = ?').run(id)
+        return id
       })
     },
     close: () => db.close(),

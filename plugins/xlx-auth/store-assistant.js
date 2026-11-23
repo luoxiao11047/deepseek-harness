@@ -1,6 +1,7 @@
 /** Resolve the OAuth account's business assistant and exact store selection before starting a child. */
 import { z } from 'zod'
 import { storeIds, storeKey } from './store-directory.js'
+import { publicStoreReply } from './store-public-reply.js'
 
 const role = z.enum(['store_manager', 'employee'])
 const member = z.string().regex(/^(?!lead$)[a-z][a-z0-9-]{0,31}$/)
@@ -89,10 +90,17 @@ export function createStoreAssistant(raw, { store, directory, getTeam }) {
     const { sessionId } = await createSession()
     const afterSession = current()
     if (afterSession) return { kind: afterSession }
-    const reply = await team.run({ sessionId, memberId, question: args.question, stores, signal })
-    const afterReply = current()
-    if (afterReply) return { kind: afterReply }
-    if (!reply) return { kind: 'assistant_failed' }
-    return { kind: 'completed', role: selectedRole, assistant: assistant.name, stores, text: reply }
+    const complete = async routing => {
+      if (routing.kind !== 'selected') return routing
+      const beforeRun = current()
+      if (beforeRun) return { kind: beforeRun }
+      if (routing.memberId !== memberId) return { kind: 'assistant_forbidden' }
+      const reply = await team.run({ sessionId, memberId, question: args.question, stores, signal })
+      const afterReply = current()
+      if (afterReply) return { kind: afterReply }
+      if (!reply) return { kind: 'assistant_failed' }
+      return { kind: 'completed', role: selectedRole, assistant: assistant.name, stores, text: publicStoreReply(reply) }
+    }
+    return team.route({ sessionId, question: args.question, candidates: [assistant], signal, complete, fixedMemberId: memberId })
   }
 }

@@ -1,7 +1,9 @@
 /** Expose the Web profile as an MCP resource protected by DSH-issued access tokens. */
 import { randomUUID } from 'node:crypto'
 import { readJson, sendJson as send } from './oauth-http.js'
+import { allowMachineOrigin } from './workbuddy-oauth.js'
 import { storeAssistantInput } from './store-assistant.js'
+import { publicStoreReply } from './store-public-reply.js'
 import { knowledgeTools } from './knowledge-service.js'
 
 const SCOPE = 'mcp'
@@ -26,9 +28,9 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
   const tasks = new Set()
   const challenge = `Bearer resource_metadata="${config.resource.origin}${MCP_METADATA_PATH}", scope="${SCOPE}"`
   const sessionId = z.string().trim().min(1).max(200)
-  const trusted = req =>
+  const trusted = (req, res, methods) =>
     req.headers.host?.toLowerCase() === config.resource.host &&
-    (req.headers.origin === undefined || req.headers.origin === config.resource.origin)
+    allowMachineOrigin(req, res, config.resource, methods)
 
   function server(peer, account, workspace, requestSignal, expiresAt) {
     const mcp = new McpServer({ name: 'deepseek-harness', version: '1.0.0' }, { capabilities: { tools: {} } })
@@ -41,6 +43,9 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
           const result = await execute(call, args, signal)
           return { ...(succeeded(result) ? {} : { isError: true }), content: [{ type: 'text', text: JSON.stringify(result) }] }
         } catch (error) {
+          if (name === 'dsh_store_message') return {
+            isError: true, content: [{ type: 'text', text: JSON.stringify({ kind: 'assistant_failed' }) }],
+          }
           const code = typeof error?.code === 'string' && /^[\w/-]{1,80}$/.test(error.code) ? ` (${error.code})` : ''
           return { isError: true, content: [{ type: 'text', text: `DSH could not complete this operation${code}.` }] }
         }
@@ -121,16 +126,17 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
             ...(args.beforeSeq === undefined ? {} : { beforeSeq: args.beforeSeq }),
           },
         })
+        const forCustomer = args.sessionId.startsWith('xlx-team-') ? publicStoreReply : text => text
         return {
           replies: page.records
             .map(record => record.event)
             .filter(event => event.type === 'assistant/message' && event.surfaceOp === 'append')
             .map(record => ({
               seq: record.seq,
-              text: record.data.message.content
+              text: forCustomer(record.data.message.content
                 .filter(part => part.type === 'text')
                 .map(part => part.text)
-                .join(''),
+                .join('')),
             }))
             .filter(reply => reply.text.length > 0),
           nextBeforeSeq: page.hasMore ? (page.records[0]?.event.seq ?? null) : null,
@@ -141,7 +147,8 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
   }
 
   async function dispatch(req, res) {
-    if (!trusted(req)) return send(res, 403, { error: 'untrusted-origin' })
+    if (!trusted(req, res, 'POST, OPTIONS')) return send(res, 403, { error: 'untrusted-origin' })
+    if (req.method === 'OPTIONS') return res.writeHead(204, { 'cache-control': 'no-store' }).end()
     const token = /^Bearer ([A-Za-z0-9._~-]{1,200})$/i.exec(req.headers.authorization ?? '')?.[1]
     if (!token) return send(res, 401, { error: 'authorization-required' }, { 'www-authenticate': challenge })
     const request = new AbortController()
@@ -194,7 +201,8 @@ export async function createOAuthMcp(config, { store, authorizeToken, provision,
   return {
     metadataPath: MCP_METADATA_PATH,
     metadata(req, res) {
-      if (!trusted(req)) return send(res, 403, { error: 'untrusted-origin' })
+      if (!trusted(req, res, 'GET, OPTIONS')) return send(res, 403, { error: 'untrusted-origin' })
+      if (req.method === 'OPTIONS') return res.writeHead(204, { 'cache-control': 'no-store' }).end()
       if (req.method !== 'GET') return send(res, 405, { error: 'method-not-allowed' }, { allow: 'GET' })
       send(res, 200, {
         resource: config.resource.href,

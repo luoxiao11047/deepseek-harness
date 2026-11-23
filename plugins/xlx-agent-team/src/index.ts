@@ -12,6 +12,7 @@ import type { TeamSettings } from './types.ts'
 import { capabilitiesSchema, skillBundlesSchema, type MemberSkill } from './capabilities.ts'
 import { createMemberRuntime, installPublicSkills, validatePublicSkills, type StoreScope } from './member-runtime.ts'
 import { installDatabaseCatalog } from './database-catalog.ts'
+import { routeStoreQuestion, type StoreChatResult, type StoreRouteCandidate, type StoreRouteResult } from './store-routing.ts'
 
 /** Cordis entry identity and settings namespace. */
 export const name = 'xlx-agent-team'
@@ -27,6 +28,18 @@ type StoreAssistantRun = {
   stores: StoreScope
   signal: AbortSignal
 }
+type StoreAssistantTeam = {
+  members(): readonly (StoreRouteCandidate & { enabled: boolean })[]
+  route(input: {
+    sessionId: SessionId
+    question: string
+    candidates: readonly StoreRouteCandidate[]
+    signal: AbortSignal
+    complete(routing: StoreRouteResult): Promise<StoreChatResult>
+    fixedMemberId?: string
+  }): Promise<StoreChatResult>
+  run(input: StoreAssistantRun): Promise<string | undefined>
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -35,7 +48,7 @@ declare module '@deepseek-ai/cordis' {
       /** Returns a disposer for the live catalog reader. */
       registerTeamCatalog(read: () => TeamCatalog): () => void
       /** Registers the runner for server-selected store tasks. */
-      registerStoreTeam?(team: { members(): TeamCatalog; run(input: StoreAssistantRun): Promise<string | undefined> }): () => void
+      registerStoreTeam?(team: StoreAssistantTeam): () => void
       /** Checks which members are reserved for the store business entry point. */
       isStoreAssistant?(id: string): boolean
       /** Checks the session owner still has the role grant for this reserved member. */
@@ -166,7 +179,16 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
       const catalog = () => configuredMembers().map(({ id, name, enabled }) => ({ id, name, enabled }))
       const disposeCatalog = accounts.registerTeamCatalog(catalog)
       const disposeStoreTeam = accounts.registerStoreTeam?.({
-        members: () => config.enabled.get() ? catalog() : [],
+        members: () => config.enabled.get()
+          ? configuredMembers().map(({ id, name, instructions, enabled }) => ({ id, name, instructions, enabled }))
+          : [],
+        async route({ sessionId, question, candidates, signal, complete, fixedMemberId }) {
+          const parent = ctx.agents.get(sessionId)
+          if (!parent || !candidates.every(({ id }) => accounts.canUseStoreAssistant?.(parent.id, id))) {
+            return { kind: 'assistant_unavailable' }
+          }
+          return routeStoreQuestion(ctx, parent, question, candidates, signal, complete, fixedMemberId)
+        },
         async run({ sessionId, memberId, question, stores, signal }) {
           const parent = ctx.agents.get(sessionId)
           const member = parent && enabledMembers(parent).find(candidate => candidate.id === memberId)

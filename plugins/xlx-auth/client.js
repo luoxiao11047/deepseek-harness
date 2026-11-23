@@ -85,6 +85,8 @@ window.__ModuleLoader__.load({
       newUser: '新增用户',
       newRole: '新增角色',
       username: '用户名',
+      nickname: '昵称',
+      nicknamePlaceholder: '留空使用系统昵称',
       roleName: '角色名称',
       roleCode: '角色编码',
       duplicateRole: '角色编码已存在，请使用其他编码',
@@ -155,6 +157,8 @@ window.__ModuleLoader__.load({
       newUser: 'Add user',
       newRole: 'Add role',
       username: 'Username',
+      nickname: 'Nickname',
+      nicknamePlaceholder: 'Leave blank for a system-assigned nickname',
       roleName: 'Role name',
       roleCode: 'Role code',
       duplicateRole: 'This role code is already in use. Choose another code.',
@@ -250,8 +254,22 @@ window.__ModuleLoader__.load({
       .xlx-store-list li>label{min-width:0}
       .xlx-table th.xlx-name-column{width:30%}.xlx-table th.xlx-status-column{width:80px}
       .xlx-badge{display:inline-block;padding:3px 8px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-button-ghost-hover);color:var(--dsw-alias-label-secondary)}
-      .xlx-current{display:block;font-size:12px;margin-top:4px}.xlx-empty{padding:48px 12px;text-align:center;color:var(--dsw-alias-label-tertiary)}
+      .xlx-empty{padding:48px 12px;text-align:center;color:var(--dsw-alias-label-tertiary)}
       .xlx-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      .xlx-modal.xlx-user-list-modal{width:min(760px,100%)}
+      .xlx-user-list{gap:12px}
+      .xlx-user-list .xlx-filters{gap:8px 12px}
+      .xlx-user-list .xlx-filters>.xlx-field{flex-basis:160px}
+      .xlx-user-list .xlx-filters>.xlx-state-filter{flex:0 1 auto}
+      .xlx-user-list .xlx-table-scroll{min-height:0;scrollbar-gutter:auto}
+      .xlx-user-list .xlx-table th,.xlx-user-list .xlx-table td{padding-block:8px}
+      .xlx-user-list .xlx-table th.xlx-status-column{width:64px}
+      .xlx-user-list .xlx-table th.xlx-store-count{width:76px}
+      .xlx-user-list .xlx-empty{padding-block:24px}
+      .xlx-user-identity{display:grid;gap:2px}
+      .xlx-user-nickname{font-weight:500}
+      .xlx-user-meta{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px}
+      .xlx-user-meta>span{min-width:0}
       .xlx-role-picker{display:grid;gap:12px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2)}
       .xlx-knowledge-modal{width:min(760px,100%)}
       .xlx-knowledge-editor{width:min(640px,100%)}
@@ -290,6 +308,17 @@ window.__ModuleLoader__.load({
         .xlx-table td{display:block;grid-column:1;padding:0;border:0}.xlx-table td:last-child{grid-column:2;grid-row:1 / span 4;width:auto;align-self:center}
         .xlx-table td.xlx-store-count{width:auto;text-align:left}
         .xlx-table td[data-label]::before{content:attr(data-label);display:block;color:var(--dsw-alias-label-tertiary);font-size:12px;margin-bottom:4px}}
+      @media(max-width:680px){
+        .xlx-user-list .xlx-filters>.xlx-field:not(.xlx-state-filter){flex-basis:100%}
+        .xlx-user-list .xlx-table-scroll{max-height:360px}
+        .xlx-user-list .xlx-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+        .xlx-user-list .xlx-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:8px 0;gap:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}
+        .xlx-user-list .xlx-table td{display:block;grid-column:1;padding:0;border:0}
+        .xlx-user-list .xlx-table td:first-child{grid-column:1/-1}
+        .xlx-user-list .xlx-table td:nth-child(3){grid-column:2;grid-row:2}
+        .xlx-user-list .xlx-table td.xlx-store-count{width:auto;text-align:left}
+        .xlx-user-list .xlx-table td.xlx-row-actions{grid-column:2;grid-row:3;width:auto;align-self:center;justify-self:end}
+        .xlx-user-list .xlx-table td[data-label]::before{content:attr(data-label);display:block;color:var(--dsw-alias-label-tertiary);font-size:12px;margin-bottom:2px}}
       @media(pointer:coarse){.xlx-modal-body input{font-size:16px}}
     `
     function Feedback({ state, t, retry }) {
@@ -454,6 +483,15 @@ window.__ModuleLoader__.load({
           ? h(
               React.Fragment,
               null,
+              h('label', { className: 'xlx-field' }, t('nickname'), h(Input, {
+                value: value.nickname,
+                disabled: busy,
+                required: !draft.isNew,
+                maxLength: 63,
+                pattern: '.*\\S.*',
+                placeholder: draft.isNew ? t('nicknamePlaceholder') : undefined,
+                onChange: event => field('nickname', event.target.value),
+              })),
               h(
                 'label',
                 { className: 'xlx-field' },
@@ -546,6 +584,7 @@ window.__ModuleLoader__.load({
             ? {
                 kind,
                 name: row?.username ?? '',
+                nickname: row?.nickname ?? '',
                 enabled: row?.enabled ?? true,
                 roles: row?.roles ?? [],
                 roleLabels: row?.roleLabels ?? {},
@@ -566,13 +605,14 @@ window.__ModuleLoader__.load({
       const title = draft
         ? t(users ? (draft.isNew ? 'newUser' : 'editUser') : draft.isNew ? 'newRole' : 'editRole')
         : t(users ? 'userManagement' : 'roleManagement')
+      const userList = users && !draft
       return h(
         Modal,
         {
           open: true,
           title,
           closeLabel: t('close'),
-          className: draft ? 'xlx-modal xlx-edit-modal' : 'xlx-modal',
+          className: draft ? 'xlx-modal xlx-edit-modal' : userList ? 'xlx-modal xlx-user-list-modal' : 'xlx-modal',
           contentClassName: 'xlx-modal-content',
           backdropBlur: false,
           onClose: () => {
@@ -584,7 +624,7 @@ window.__ModuleLoader__.load({
         },
         h(
           'div',
-          { className: 'xlx-modal-body' },
+          { className: userList ? 'xlx-modal-body xlx-user-list' : 'xlx-modal-body' },
           h(Feedback, { state, t }),
           draft
             ? h(Editor, {
@@ -652,11 +692,14 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { className: 'xlx-actions' },
-                    h(Button, { variant: 'primary', type: 'submit', disabled: data.loading }, t('search')),
+                    h(Button, { variant: 'primary', type: 'submit', disabled: data.loading,
+                      icon: users ? h(IconSearchOutlineRegular, { size: 16 }) : undefined }, t('search')),
                     h(
                       Button,
                       {
                         variant: 'outline',
+                        type: 'button',
+                        icon: users ? h(IconRefreshOutlineRegular, { size: 16 }) : undefined,
                         disabled: data.loading,
                         onClick: () => {
                           setSearch('')
@@ -666,16 +709,18 @@ window.__ModuleLoader__.load({
                       },
                       t('reset'),
                     ),
+                    users ? h(Button, { type: 'button', variant: 'outline', icon: h(IconPlusOutlineRegular, { size: 16 }),
+                      disabled: state.busy || data.loading, onClick: () => edit(null) }, t('newUser')) : null,
                   ),
                 ),
-                h(
+                !users && h(
                   'div',
                   { className: 'xlx-toolbar' },
-                  h('span', { className: 'xlx-muted' }, t(users ? 'isolation' : 'roleHint')),
+                  h('span', { className: 'xlx-muted' }, t('roleHint')),
                   h(
                     Button,
                     { variant: 'outline', disabled: state.busy || data.loading, onClick: () => edit(null) },
-                    t(users ? 'newUser' : 'newRole'),
+                    t('newRole'),
                   ),
                 ),
                 h(Feedback, { state: data, t }),
@@ -697,7 +742,7 @@ window.__ModuleLoader__.load({
                               h(
                                 'th',
                                 { scope: 'col', className: 'xlx-name-column' },
-                                t(users ? 'username' : 'roleName'),
+                                t(users ? 'users' : 'roleName'),
                               ),
                               users ? h('th', { scope: 'col', className: 'xlx-status-column' }, t('status')) : null,
                               h('th', { scope: 'col' }, t(users ? 'roles' : 'permissions')),
@@ -711,18 +756,19 @@ window.__ModuleLoader__.load({
                             data.items.map((row) => {
                               const name = users ? row.username : row.name
                               const displayName = users ? name : row.displayName ?? name
+                              const nickname = row.nickname || name
+                              const current = users && name === state.summary.currentUser
                               return h(
                                 'tr',
                                 { key: name },
-                                h(
-                                  'td',
-                                  { 'data-label': t(users ? 'username' : 'roleName') },
-                                  displayName,
-                                  displayName !== name && h('div', { className: 'xlx-muted' }, name),
-                                  users && name === state.summary.currentUser
-                                    ? h('span', { className: 'xlx-current xlx-muted' }, t('current'))
-                                    : null,
-                                ),
+                                users
+                                  ? h('td', null, h('div', { className: 'xlx-user-identity' },
+                                      h('span', { className: 'xlx-user-nickname' }, nickname),
+                                      (nickname !== name || current) && h('div', { className: 'xlx-user-meta xlx-muted' },
+                                        nickname !== name && h('span', null, name),
+                                        current && h('span', null, t('current')))))
+                                  : h('td', { 'data-label': t('roleName') }, displayName,
+                                      displayName !== name && h('div', { className: 'xlx-muted' }, name)),
                                 users
                                   ? h(
                                       'td',
@@ -1574,7 +1620,12 @@ window.__ModuleLoader__.load({
           publish({ busy: true, error: null, saved: false })
           const body =
             value.kind === 'users'
-              ? { enabled: value.enabled, roles: value.roles, ...(value.password ? { password: value.password } : {}) }
+              ? {
+                  enabled: value.enabled,
+                  roles: value.roles,
+                  ...(value.password ? { password: value.password } : {}),
+                  ...(value.nickname.trim() ? { nickname: value.nickname.trim() } : {}),
+                }
               : { displayName: value.displayName.trim(), create: value.isNew, useHarness: value.useHarness, manageAccounts: value.manageAccounts, teamMembers: value.teamMembers }
           try {
             await request(`${value.kind}/${encodeURIComponent(value.name)}`, {

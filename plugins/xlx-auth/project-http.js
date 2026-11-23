@@ -1,6 +1,6 @@
 /** Same-origin account routes mounted on DSH's WebServer. */
 import { CatalogError, passwordRecord, validPassword } from './auth-store.js'
-import { ADMIN_ROLE, AUTHORIZATION_PATH, isKey, isRoleDisplayName } from './config.js'
+import { ADMIN_ROLE, AUTHORIZATION_PATH, isKey, isRoleDisplayName, isUserNickname } from './config.js'
 import { accountStores } from './store-http.js'
 import { accountKnowledge } from './knowledge-http.js'
 import { ACCOUNT_PAGE_CSP, accountPage, escapeHtml } from './account-page.js'
@@ -59,9 +59,9 @@ function showLogin(res, { status = 200, code, mcp, next = '' }) {
   })
 }
 
-function showAuthorizationAccount(res, username) {
+function showAuthorizationAccount(res, nickname) {
   send(res, 200, authorizationConfirmation({
-    username,
+    nickname,
     message: '请从 MCP 客户端发起授权',
   }), {
     'content-type': 'text/html; charset=utf-8',
@@ -90,10 +90,10 @@ async function readBody(req, media) {
 }
 
 /** Create routes and account lookup without opening another listener.
- * @param {object} options Account store, revocation and active OAuth login validation.
+ * @param {object} options Account store, workspace nickname synchronization, revocation and OAuth login validation.
  * @returns {object} HTTP handler, identity reader and lifecycle cleanup.
  */
-export function createAccountHttp({ store, revoke, secure, storeDirectory, knowledge, acceptsOAuthLogin, teamMembers = () => [] }) {
+export function createAccountHttp({ store, revoke, syncWorkspaceNickname, secure, storeDirectory, knowledge, acceptsOAuthLogin, teamMembers = () => [] }) {
   const cookieName = secure ? '__Host-xlx_dsh_session' : 'xlx_dsh_session'
   const cookie = (token, age) =>
     `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`
@@ -142,7 +142,7 @@ export function createAccountHttp({ store, revoke, secure, storeDirectory, knowl
       const mcp = url.pathname !== LOGIN_PATH || Boolean(next)
       if (req.method === 'GET') {
         if (next && user) send(res, 303, '', { location: next })
-        else if (mcp && !next && user?.useHarness) showAuthorizationAccount(res, user.username)
+        else if (mcp && !next && user?.useHarness) showAuthorizationAccount(res, user.nickname)
         else showLogin(res, { mcp, next })
         return
       }
@@ -232,6 +232,7 @@ export function createAccountHttp({ store, revoke, secure, storeDirectory, knowl
     const [, kind, name] = match
     const body = await readBody(req, 'application/json')
     if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new RequestError(400, 'invalid-body')
+    let userIdToSync
     if (kind === 'roles') {
       if (typeof body.useHarness !== 'boolean' || typeof body.manageAccounts !== 'boolean' ||
         (body.displayName !== undefined && !isRoleDisplayName(body.displayName)) ||
@@ -251,15 +252,18 @@ export function createAccountHttp({ store, revoke, secure, storeDirectory, knowl
         body.roles.length > 30 ||
         body.roles.some(role => !isKey(role)) ||
         new Set(body.roles).size !== body.roles.length ||
-        (body.password !== undefined && !validPassword(body.password))
+        (body.password !== undefined && !validPassword(body.password)) ||
+        (body.nickname !== undefined && !isUserNickname(body.nickname))
       )
         throw new RequestError(400, 'invalid-body')
       const credential = body.password === undefined ? undefined : await derive(() => passwordRecord(body.password))
       // Password derivation yields; an administrator may have been revoked meanwhile.
       if (!identity(req).user?.manageAccounts || closed) throw new RequestError(403, 'forbidden')
-      store.saveUser(name, body, credential)
+      const userId = store.saveUser(name, body, credential)
+      if (body.nickname !== undefined) userIdToSync = userId
     }
     await revoke()
+    if (userIdToSync !== undefined) await syncWorkspaceNickname(userIdToSync)
     send(res, 200, { ok: true })
   }
   return {
