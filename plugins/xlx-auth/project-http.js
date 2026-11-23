@@ -1,6 +1,6 @@
 /** Same-origin account routes mounted on DSH's WebServer. */
 import { CatalogError, passwordRecord, validPassword } from './auth-store.js'
-import { ADMIN_ROLE, AUTHORIZATION_PATH, isKey, isRoleDisplayName, isUserNickname } from './config.js'
+import { ADMIN_ROLE, AUTHORIZATION_PATH, isAccountIdentifier, isRoleCode, isRoleDisplayName, isUserNickname, isUsername } from './config.js'
 import { accountStores } from './store-http.js'
 import { accountKnowledge } from './knowledge-http.js'
 import { ACCOUNT_PAGE_CSP, accountPage, escapeHtml } from './account-page.js'
@@ -162,7 +162,7 @@ export function createAccountHttp({ store, revoke, syncWorkspaceNickname, secure
       if (++attempt.count > 12 || attempts.size > 1000) throw new RequestError(429, 'rate-limit')
       attempts.set(key, attempt)
       const body = await readBody(req, 'application/x-www-form-urlencoded')
-      if (!isKey(body.username) || !validPassword(body.password)) throw new RequestError(401, 'invalid-login')
+      if (!isUsername(body.username) || !validPassword(body.password)) throw new RequestError(401, 'invalid-login')
       const account = await derive(() => store.authenticate(body.username, body.password))
       if (!account || (!account.useHarness && !account.manageAccounts)) throw new RequestError(401, 'invalid-login')
       const resume = oauthContinuation(url, audience)
@@ -201,7 +201,7 @@ export function createAccountHttp({ store, revoke, syncWorkspaceNickname, secure
       if (
         search.length > 63 ||
         !(roles ? /^[\p{L}\p{M}\p{N} _-]*$/u : /^[a-zA-Z0-9_-]*$/).test(search) ||
-        (after !== '' && !isKey(after)) ||
+        (after !== '' && !isAccountIdentifier(kind, after)) ||
         !['', '0', '1'].includes(enabled) ||
         ![10, 20, 50].includes(limit) ||
         (roles && enabled !== '')
@@ -227,9 +227,10 @@ export function createAccountHttp({ store, revoke, syncWorkspaceNickname, secure
       if (!signal.aborted) send(res, storeResponse.status, storeResponse.body)
       return
     }
-    const match = /^\/_xlx\/(users|roles)\/([a-z][a-z0-9_-]{0,62})$/.exec(url.pathname)
+    const match = /^\/_xlx\/(users|roles)\/([^/]+)$/.exec(url.pathname)
     if (req.method !== 'PUT' || !match) throw new RequestError(404, 'not-found')
     const [, kind, name] = match
+    if (!isAccountIdentifier(kind, name)) throw new RequestError(404, 'not-found')
     const body = await readBody(req, 'application/json')
     if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new RequestError(400, 'invalid-body')
     let userIdToSync
@@ -250,7 +251,7 @@ export function createAccountHttp({ store, revoke, syncWorkspaceNickname, secure
         typeof body.enabled !== 'boolean' ||
         !Array.isArray(body.roles) ||
         body.roles.length > 30 ||
-        body.roles.some(role => !isKey(role)) ||
+        body.roles.some(role => !isRoleCode(role)) ||
         new Set(body.roles).size !== body.roles.length ||
         (body.password !== undefined && !validPassword(body.password)) ||
         (body.nickname !== undefined && !isUserNickname(body.nickname))

@@ -8,7 +8,7 @@ import { createAccountHttp } from './project-http.js'
 import { accountBindings } from './permissions.js'
 import { installOAuth } from './oauth.js'
 import { createStoreDirectory } from './store-directory.js'
-import { AUTHORIZATION_PATH } from './config.js'
+import { AUTHORIZATION_PATH, isUsername } from './config.js'
 import { registerAuthorizationAssets } from './authorization-page.js'
 import { createStoreAssistant } from './store-assistant.js'
 import { openStoreConversations } from './store-conversations.js'
@@ -26,7 +26,7 @@ export const inject = ['webServer', 'connection', 'remoteAccess', 'workspaceRegi
 export async function apply(ctx, options) {
   const config = JSON.parse(readFileSync(options.file, 'utf8'))
   if (!isAbsolute(config.database) || !isAbsolute(config.workspacesDirectory)
-    || !/^[a-z][a-z0-9_-]{0,62}$/.test(config.bootstrapUser)) {
+    || !isUsername(config.bootstrapUser)) {
     throw new Error('xlx-auth: configure absolute database/workspacesDirectory paths and a canonical bootstrapUser')
   }
   if (Object.hasOwn(config, 'storeDirectory')) {

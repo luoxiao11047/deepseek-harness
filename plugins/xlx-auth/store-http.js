@@ -1,5 +1,5 @@
 /** Administrator routes for the store directory and direct user or role grants. */
-import { isKey } from './config.js'
+import { isAccountIdentifier } from './config.js'
 import { readJson } from './oauth-http.js'
 import { directoryCursor, storeIds, storeKey } from './store-directory.js'
 
@@ -28,7 +28,7 @@ export async function accountStores({ req, url, store, directory, currentAdmin, 
   const match = /^\/_xlx\/(users|roles)\/([^/]+)\/stores$/.exec(pathname)
   if (!match) return
   const [, kind, name] = match
-  if (!isKey(name)) return fail(400, 'invalid-query')
+  if (!isAccountIdentifier(kind, name)) return fail(400, 'invalid-query')
   const target = store.storeTarget(kind, name)
   if (!target) return fail(404, kind === 'users' ? 'store-user-missing' : 'store-role-missing')
 

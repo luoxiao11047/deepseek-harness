@@ -120,7 +120,8 @@ window.__ModuleLoader__.load({
       invalid: '请检查名称、密码及角色',
       lastAdmin: '至少需要保留一个启用的管理员',
       unknownRole: '所选角色已不存在，请刷新后重试',
-      nameHint: '使用小写字母开头，可包含数字、下划线和短横线',
+      usernameHint: '以小写字母或数字开头，可包含下划线和短横线。也可以直接使用手机号',
+      roleCodeHint: '使用小写字母开头，可包含数字、下划线和短横线',
       current: '当前用户',
       userManagement: '用户管理',
       roleManagement: '角色管理',
@@ -192,7 +193,8 @@ window.__ModuleLoader__.load({
       invalid: 'Check the name, password and roles.',
       lastAdmin: 'Keep at least one enabled administrator.',
       unknownRole: 'A selected role is unavailable. Refresh and retry.',
-      nameHint: 'Start with a lowercase letter; use letters, numbers, underscores or hyphens.',
+      usernameHint: 'Start with a lowercase letter or digit. Underscores and hyphens are allowed. You can use a phone number as your username.',
+      roleCodeHint: 'Start with a lowercase letter. Letters, digits, underscores and hyphens are allowed.',
       current: 'Current user',
       userManagement: 'User management',
       roleManagement: 'Role management',
@@ -436,6 +438,7 @@ window.__ModuleLoader__.load({
       const focus = React.useCallback((node) => node?.focus({ preventScroll: true }), [])
       const field = (key, patch) => setValue((previous) => ({ ...previous, [key]: patch }))
       const user = draft.kind === 'users'
+      const identifierHint = t(user ? 'usernameHint' : 'roleCodeHint')
       const teamGrants = value.teamMembers ?? []
       const selectedTeammates = new Set(teamGrants)
       const configuredTeammates = new Set(teamCatalog.map(member => member.id))
@@ -473,11 +476,11 @@ window.__ModuleLoader__.load({
             value: value.name,
             disabled: busy || !draft.isNew,
             maxLength: 63,
-            pattern: '[a-z][a-z0-9_\\-]*',
+            pattern: user ? '[a-z0-9][a-z0-9_\\-]*' : '[a-z][a-z0-9_\\-]*',
             onChange: (event) => field('name', event.target.value),
-            'aria-description': t('nameHint'),
+            'aria-description': identifierHint,
           }),
-          h('span', { className: 'xlx-muted' }, t('nameHint')),
+          h('span', { className: 'xlx-muted' }, identifierHint),
         ),
         user
           ? h(

@@ -1,6 +1,6 @@
 /** Administrator routes for WeKnora configuration, catalog and grants. */
 import { z } from 'zod'
-import { isKey } from './config.js'
+import { isAccountIdentifier } from './config.js'
 import { libraryId } from './knowledge-service.js'
 import { readJson } from './oauth-http.js'
 import { weknoraSettings } from './weknora.js'
@@ -33,7 +33,7 @@ export async function accountKnowledge({ req, url, store, knowledge, currentAdmi
   }
   const kind = match?.[1]
   const name = match?.[2]
-  const target = kind && isKey(name) ? store.storeTarget(kind, name) : undefined
+  const target = kind && isAccountIdentifier(kind, name) ? store.storeTarget(kind, name) : undefined
   if (match && !target) return fail(404, 'knowledge-account-missing')
   if (target && method === 'GET') {
     if (url.searchParams.get('available') === '1') {
