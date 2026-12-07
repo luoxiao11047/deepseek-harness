@@ -168,6 +168,17 @@ export function validateSessionEventData(
   subject: string,
 ): void {
   const data: unknown = event.data
+  if (event.type === 'context-budget/required' && (!isRecord(data) || data['version'] !== 1)) {
+    throw new Error(`${subject} requires context-budget version 1`)
+  }
+  const budgetOwner = event.type === 'request/header' && isRecord(data) ? data['header'] : undefined
+  if (isRecord(budgetOwner) && budgetOwner['contextBudget'] !== undefined) {
+    const budget = budgetOwner['contextBudget']
+    if (!isRecord(budget) || typeof budget['contextWindow'] !== 'number'
+      || !Number.isSafeInteger(budget['contextWindow']) || budget['contextWindow'] <= 0) {
+      throw new Error(`${subject} contextBudget requires a positive safe integer contextWindow`)
+    }
+  }
   if (SURFACE_EVENT_TYPES.has(event.type) && isRecord(data)) {
     const message = event.type === 'user/message' ? data : data['message']
     if (isRecord(message)) {

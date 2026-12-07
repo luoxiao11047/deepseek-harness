@@ -4976,6 +4976,30 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-system-prompt -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-team-workspace -->
+<a id="deepseek-aidsh-team-workspace"></a>
+
+## `@deepseek-ai/dsh-team-workspace`
+
+- `inject`: `agents` · `agentTeams` · `llm` · `sessions` · `sessionPersistence` · `sessionQuery` · `sessionProjections` · `subagents` · `storageDomain`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/team/team-workspace/src/index.ts:42`](../packages/team/team-workspace/src/index.ts)
+
+```ts config-catalog
+/** Global roster defaults, continuable provider, and maximum raw events per history page. */
+export interface Config {
+  /** Continuable subagent provider used for manually configured members. */
+  provider?: string
+  /** Maximum raw participant events inspected by one history response. */
+  historyWindow?: number
+  /** Apply the profile's default roster to new standalone root Sessions. Default: false. */
+  enabled?: Volatile<boolean>
+  /** Default team member settings, validated by the workspace roster parser. Default: empty. */
+  members?: Volatile<unknown[]>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-team-workspace -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tencent-docs -->
 <a id="deepseek-aidsh-tencent-docs"></a>
 
@@ -5834,6 +5858,27 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-subagent-control -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-team-workspace -->
+<a id="deepseek-aidsh-tool-team-workspace"></a>
+
+## `@deepseek-ai/dsh-tool-team-workspace`
+
+- `inject`: `agents` · `subagents` · `systemPrompt` · `teamWorkspace` · `tools`
+- `source`: [`packages/team/tool-team-workspace/src/index.ts:22`](../packages/team/tool-team-workspace/src/index.ts)
+
+```ts config-catalog
+/** Existing tools a composition offers to role-team participants. */
+export interface Config {
+  /** Tools for managing assignments, communications and progress. */
+  coordinatorTools: string[]
+  /** Additional tools for requirements analysis and planning. */
+  planningTools?: string[]
+  /** Tools unavailable to members even during approved execution. */
+  memberDeniedTools?: string[]
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-team-workspace -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-tool-terminal -->
 <a id="deepseek-aidsh-tool-terminal"></a>
 
@@ -6528,6 +6573,7 @@ export interface Config {
 | `@deepseek-ai/dsh-chunked-list` | — | [`packages/util/chunked-list/src/index.ts`](../packages/util/chunked-list/src/index.ts) |
 | `@deepseek-ai/dsh-client-store` | — | [`packages/client/store/src/index.ts`](../packages/client/store/src/index.ts) |
 | `@deepseek-ai/dsh-client-test-runtime` | — | [`packages/test-support/client-runtime/src/index.ts`](../packages/test-support/client-runtime/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-team-workspace` | — | [`packages/client/ui-team-workspace/src/index.ts`](../packages/client/ui-team-workspace/src/index.ts) |
 | `@deepseek-ai/dsh-client-web` | — | [`packages/client/web/src/index.ts`](../packages/client/web/src/index.ts) |
 | `@deepseek-ai/dsh-cmdline` | — | [`packages/boot/cmdline/src/index.ts`](../packages/boot/cmdline/src/index.ts) |
 | `@deepseek-ai/dsh-cua-bundle` | — | [`packages/experimental/cua-bundle/src/index.ts`](../packages/experimental/cua-bundle/src/index.ts) |

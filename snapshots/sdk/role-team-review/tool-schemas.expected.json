@@ -1,0 +1,309 @@
+{
+  "initial": [
+    {
+      "name": "list_agents",
+      "description": "List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. Shared capacity reports running/limit; do not spawn more agents when capacity is limited. Rows carry names, descriptions, and status. A descendant's name is its path from the root, such as reviewer/checker. You can message any other agent in the subagent tree. running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. corrupt, unsupported, or unavailable means this row's own descendants could not be read; the row itself is still a member you can message. While you remain active, you will be notified when a direct child finishes; there is no need to keep checking its status. Use send_message to continue the conversation.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. Returns delivery confirmation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "agent": {
+            "type": "string",
+            "description": "The name of another agent in your subagent tree, as shown by list_agents."
+          },
+          "message": {
+            "type": "string",
+            "description": "The message to deliver to the agent."
+          }
+        },
+        "required": [
+          "agent",
+          "message"
+        ]
+      }
+    },
+    {
+      "name": "team_task_get",
+      "description": "Read the complete latest value of one shared task before changing or executing it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "description": "Shared task id."
+          }
+        },
+        "required": [
+          "task_id"
+        ]
+      }
+    },
+    {
+      "name": "team_task_list",
+      "description": "List shared tasks, including readiness, owner, revision, blockers, and write-scope warnings.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Optional exact status filter.",
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "description": "Optional owner agent name filter; cannot be combined with unowned."
+          },
+          "unowned": {
+            "type": "boolean",
+            "description": "Filter tasks by whether they have no owner; cannot be combined with owner."
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Optional readiness filter."
+          },
+          "cursor": {
+            "type": "integer",
+            "description": "Zero-based result offset. Defaults to 0."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Number of rows, 1 through 100. Defaults to 50."
+          }
+        }
+      }
+    },
+    {
+      "name": "team_workspace_dispatch",
+      "description": "Dispatch a planning or approved execution assignment to a configured team member. Returns the accepted task and member conversation identifiers.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "description": "Member id from team_workspace_read."
+          },
+          "phase": {
+            "type": "string",
+            "description": "Planning prepares architecture or prototype artifacts. Execution develops, tests or accepts the user's approved prototype.",
+            "enum": [
+              "planning",
+              "execution"
+            ]
+          },
+          "planning_stage": {
+            "type": "string",
+            "description": "Required for staged planning. Prototype planning needs current architecture approval; architecture planning starts a new delivery workflow.",
+            "enum": [
+              "architecture",
+              "prototype"
+            ]
+          },
+          "work_kind": {
+            "type": "string",
+            "description": "Required for staged execution. Development includes implementation, tests and repairs. Acceptance records an independent specialist check in the current delivery round.",
+            "enum": [
+              "development",
+              "acceptance"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "description": "Short assignment title."
+          },
+          "description": {
+            "type": "string",
+            "description": "Complete instructions and expected deliverable for this member."
+          },
+          "request_id": {
+            "type": "string",
+            "description": "Unique id for this assignment. Reuse it with the same arguments to retry delivery."
+          },
+          "review_revision": {
+            "type": "integer",
+            "description": "Approved prototype revision for staged execution, or the approved requirements revision for legacy execution."
+          },
+          "blocked_by": {
+            "type": "array",
+            "description": "Task ids that must finish before this assignment can start.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "write_scopes": {
+            "type": "array",
+            "description": "File or directory paths relative to the workspace that execution may change.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "member_id",
+          "phase",
+          "subject",
+          "description",
+          "request_id"
+        ]
+      }
+    },
+    {
+      "name": "team_workspace_read",
+      "description": "Read the configured team, current review, approved delivery baselines and workspace revision.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "description": "Include the instructions for this roster member."
+          }
+        }
+      }
+    },
+    {
+      "name": "team_workspace_request_review",
+      "description": "Submit architecture, prototype or final acceptance for the user's decision. Returns the pending review revision and stage.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "description": "Current workspace revision from team_workspace_read."
+          },
+          "content": {
+            "type": "string",
+            "description": "Complete explanation and open decisions for this review. Include scope, acceptance criteria, dependencies and evidence appropriate to the stage."
+          },
+          "stage": {
+            "type": "string",
+            "description": "Architecture starts staged delivery with three diagrams. Prototype follows architecture approval. Acceptance follows development, testing and three passing internal checks. Omit only for an existing legacy workflow.",
+            "enum": [
+              "architecture",
+              "prototype",
+              "acceptance"
+            ]
+          },
+          "base_revision": {
+            "type": "integer",
+            "description": "Approved architecture revision for a prototype, or approved prototype revision for acceptance. Omit for architecture."
+          },
+          "delivery_round": {
+            "type": "integer",
+            "description": "Current delivery round from team_workspace_read; required for final acceptance."
+          },
+          "artifacts": {
+            "type": "array",
+            "description": "Three distinct architecture diagrams, or one complete product prototype. All review text, artifact HTML and reports together are limited to 65,536 serialized characters.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "description": "View represented by this artifact.",
+                  "enum": [
+                    "product-architecture",
+                    "project-architecture",
+                    "technical-architecture",
+                    "prototype"
+                  ]
+                },
+                "member_id": {
+                  "type": "string",
+                  "description": "Configured member who supplied this deliverable."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Readable title for the user."
+                },
+                "html": {
+                  "type": "string",
+                  "description": "Complete self-contained HTML, with inline SVG for diagrams or page layout, navigation and states for a prototype. Do not return only a description or an external URL."
+                }
+              },
+              "required": [
+                "kind",
+                "member_id",
+                "title",
+                "html"
+              ]
+            }
+          },
+          "reports": {
+            "type": "array",
+            "description": "Required for final acceptance: product, project and architecture passing reports from distinct members and their completed acceptance tasks in the current round.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "area": {
+                  "type": "string",
+                  "description": "Acceptance responsibility covered.",
+                  "enum": [
+                    "product",
+                    "project",
+                    "architecture"
+                  ]
+                },
+                "member_id": {
+                  "type": "string",
+                  "description": "Configured member who performed the acceptance."
+                },
+                "task_id": {
+                  "type": "string",
+                  "description": "Completed acceptance assignment for this member, prototype revision and delivery round."
+                },
+                "result": {
+                  "type": "string",
+                  "description": "Failed checks require repair and renewed internal acceptance before a final submission.",
+                  "enum": [
+                    "passed"
+                  ]
+                },
+                "content": {
+                  "type": "string",
+                  "description": "Actual checks, results, evidence and remaining limitations in Markdown."
+                }
+              },
+              "required": [
+                "area",
+                "member_id",
+                "task_id",
+                "result",
+                "content"
+              ]
+            }
+          }
+        },
+        "required": [
+          "expected_revision",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "wait_agent",
+      "description": "Wait for input at your next step, including agent messages, completion notifications, and user steering. Returns immediately if new input is pending. `timedOut: false` means new input is pending. Pending input is delivered to the model after code execution finishes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "timeout_ms": {
+            "type": "integer",
+            "description": "Wait duration in milliseconds, from 10000 through 3600000. Defaults to 30000."
+          }
+        }
+      }
+    }
+  ],
+  "changes": []
+}

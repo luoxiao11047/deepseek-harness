@@ -3203,6 +3203,11 @@
       "doc": "docs/subsystems/forge.md",
       "symbol": "ForgeAnnotationSource",
       "source": "packages/experimental/client-ui-forge/src/client/changes-service.ts"
+    },
+    {
+      "doc": "docs/subsystems/llm-streaming.md",
+      "symbol": "ContextBudget",
+      "source": "packages/llm/llm/src/types.ts"
     }
   ]
 }

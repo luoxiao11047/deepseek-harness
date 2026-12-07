@@ -578,8 +578,18 @@ interface LlmModelInfo {
 
 对正确性敏感的元数据与参考目录分开解析，并归服务该确切路由的适配器所有。上下文容量、适配器调用默认值、推理选项和系统提示词更新模式共用同一个确切模型结果，消费方因而无需重复执行权威模型解析。`SystemPromptUpdate` 只有一个值 `'in-history'`，声明原生支持对话历史中的系统更新。系统准入独立于该能力追加章节变化；每次更新增加指令或显式取代较早指令，而非隐式替换完整提示词。模式缺失时，适配器通过其支持的提示词或提醒格式表示这些更新。`normalizeModelInfo` 以 `INVALID_MODEL_INFO` 拒绝任何其他模式。
 
+`ContextBudget` 是单个 Agent 的总 token 上限。准备调用时结合确切模型容量与输出保留量校验，不作为提供方生成参数序列化。参见[上下文预算](../../packages/llm/llm/README.zh.md#context-budgets)。
+
 ```ts type-equiv
-/** Provider-owned context capacity for one exact provider/model route. */
+/** Agent-local total input plus reserved output limit; never a provider generation parameter. */
+interface ContextBudget {
+  /** Maximum estimated input plus reserved output tokens for one Agent. */
+  contextWindow: number
+}
+```
+
+```ts type-equiv
+/** Declared or locally resolved context capacity for one request. */
 interface LlmModelContext {
   /** Maximum combined request and response context in tokens. */
   contextWindow: number
@@ -1212,9 +1222,10 @@ async resolveCallConfig(config: LlmCallConfig, signal?: AbortSignal): Promise<Ll
  * @param config - provider/model route and optional concrete request controls.
  * @param signal - optional cancellation for adapter-owned capability lookup.
  * @param configure - pure control selection, called once before defaults and validation.
+ * @param contextBudget - local input plus output capacity; never forwarded to the adapter.
  * @returns a prepared config and its registration-bound stream entry point.
  */
-async prepareCall( config: LlmCallConfig, signal?: AbortSignal, configure?: ConfigureCall, ): Promise<PreparedLlmCall>
+async prepareCall( config: LlmCallConfig, signal?: AbortSignal, configure?: ConfigureCall, contextBudget?: ContextBudget, ): Promise<PreparedLlmCall>
 
 /**
  * Stream one model call as raw chunks (token-level deltas). Replay state is

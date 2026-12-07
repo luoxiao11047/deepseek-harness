@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for 2026-12-05-chat-team-activity.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-12-05-chat-team-activity.md
+/team-activity-presentation-plan:
+  en: 42b0a7850cf8fa5a
+  zh: 2065f07fa490ebf0
+/team-activity-presentation-plan/tasks:
+  en: c46f92e1835a37fd
+  zh: e350065120d6526f
+/team-activity-presentation-plan/constraints:
+  en: 94e1acba05424b7a
+  zh: 00383f7692f9480a

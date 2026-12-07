@@ -8,7 +8,7 @@
  * @module @deepseek-ai/dsh-sdk-protocol/types
  */
 
-import type { ContentBlock, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, ContextBudget, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { CommandExecution } from '@deepseek-ai/dsh-commands/types'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { SubagentStopReason } from '@deepseek-ai/dsh-subagent'
@@ -28,6 +28,8 @@ export interface InitializeParams {
   reasoningEffort?: ReasoningEffortId
   /** Optional positive output-token cap inherited by SDK-created agents and their in-process descendants. */
   maxTokens?: number
+  /** Optional local total-token budget; never a provider generation parameter. */
+  contextBudget?: ContextBudget
   /** Host-provided capabilities; omission retains native in-process answerers. */
   capabilities?: { userQuestions?: boolean }
 }

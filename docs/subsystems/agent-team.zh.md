@@ -112,6 +112,18 @@ interface TeamProjection {
 }
 ```
 
+## 角色工作区
+
+Web bundle 同时加载 [`teamWorkspace`](../../packages/team/team-workspace/README.zh.md)。`TeamMemberId` 标识手动配置的成员，与成员自由填写的角色无关。`TeamMemberConfig` 包含名称、角色、指令和初始 `ModelSelection`，以及可选的 `description`、`enabled` 和 `capabilities`。成员的 `enabled` 缺失时表示 true。`TeamWorkspaceMember.sessionId` 在首次派发时预留可继续会话的标识；父级目录确认实际创建后，`started` 才为 true。等待中的成员仍可编辑，实际创建前不提供会话链接。`TeamWorkspaceView` 通过 `SessionProjectionMap.teamWorkspace` 发布 `enabled`、用于比较并更新的 `revision`、`members`、当前 `review` 和被拒绝记录的 `failure`。
+
+`MemberCapabilities` 包含 `skills` 和 `mcp` 列表。`MemberSkill` 保存 `name`、`description`、`enabled` 及以相对路径和 base64 表示的 `files`。`MemberMcp` 保存 `name`、`enabled`、`transport`、`command`、`args`、`env`、`cwd`、`url`、`headers` 和 `timeoutMs`；`env` 与 `headers` 包含 JSON 编码的字符串映射。这些定义中的凭据引用保持未展开状态。[成员资源参考](../../packages/team/team-workspace/README.zh.md#member-resources)负责校验限制与配置指引。
+
+必需的 `workspace-team/capabilities` 事件携带 `memberId` 和 `capabilities`。根会话在写入含新增成员字段的名单前记录该事件；新子会话在执行前记录该事件。已接受的子会话资源按 Session 标识保存在 `team_member_capabilities` 存储域中。已有子 Session 保留各自已接受的快照。不认识该事件的旧读取方会拒绝读取 Session。运行时装配使用串行 `agent/created` 事件与成员上下文，不替换继承的公共能力。
+
+`ConfigureTeamRequest` 按 `expectedRevision` 替换名册。`RequestTeamReview` 提供需求方案和工作区版本。`DecideTeamReview` 同时包含工作区版本与需求版本、`approve` 或 `request_changes` 决定，以及可选反馈。`TeamReview.status` 为 `pending`、`approved` 或 `changes-requested`；只有用户 Remote 能记录决定。`DispatchTeamRequest` 标识成员和幂等请求，描述任务并选择 `planning` 或 `execution`；执行还要求准确的已批准 `reviewRevision`。依赖关系和建议写入范围使用共享任务板。`TeamDispatchReceipt` 返回请求、成员、子 Session 和任务标识。未确认的检查点通过 `TeamWorkspaceMember.recoveryRequestId` 显示；用户核对任务和成员会话后，通过 `ReleaseTeamAssignment` 提供请求标识与当前工作区版本。解除会终止该请求，不重新投递或删除历史。
+
+`TeamHistoryRequest.before` 与 `.after` 按来源 Session 保存排他事件偏移。`TeamHistoryPage` 返回从新到旧的 `entries`、续读位置 `before`、已观察的 `heads` 和 `hasMore`。每个 `TeamActivityEntry` 保留 `sourceSessionId`、`seq`、`time`、消息/任务/执行/审核/派发类型、有限长度的文本，以及适用的发送方、接收方、阶段或执行状态。响应按配置的事件预算读取；Session 观察层负责日志准备。打开成员会话可查看流式文本、工具输出与交付物。
+
 ## 回放
 
 `agentTeam` 投影按 `TeamId` 重放任务记录，并重放 Session 自身的模式选择。subagent 发现负责当前树成员关系，不将继承目录作为权限来源。Session 事件的 `seq` 和 `time` 负责排序和时间。已提交的持久化代次保持不变。[包 README](../../packages/team/agent-team/README.zh.md)定义任务操作和限制。
@@ -191,4 +203,98 @@ async updateTask(caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSi
 Types: [Agent](core.zh.md)
 
 Source: [`packages/team/agent-team/src/index.ts`](../../packages/team/agent-team/src/index.ts)
+
+<a id="ctxteamworkspace--teamworkspaceservice"></a>
+
+### `ctx.teamWorkspace` — `TeamWorkspaceService`
+
+Root-owned role team. Human configuration and decisions are routed by authenticated Agent Remotes.
+
+```ts cordis-catalog
+/**
+ * Read the roster and exact review for the caller's team.
+ * @param agent - Live coordinator or member.
+ * @returns Detached workspace projection.
+ */
+getState(agent: Agent): TeamWorkspaceView
+
+/**
+ * Check whether the current member assignment permits execution against the current approved proposal.
+ * @param agent - Exact live member requesting a domain tool.
+ * @returns Whether this member has an authorized execution assignment.
+ */
+canExecute(agent: Agent): boolean
+
+/**
+ * Select execution schemas before the loop commits the inputs claimed for its next request.
+ * @param agent - Exact live member preparing a model step.
+ * @returns Whether the member may advertise domain tools for its queued assignment.
+ */
+canOfferExecutionTools(agent: Agent): boolean
+
+/**
+ * Replace the unstarted roster and save the Team mode.
+ * @param agent - User-authorized root Session.
+ * @param request - Roster and expected workspace revision.
+ * @param signal - Remote cancellation before publication.
+ * @returns Updated workspace.
+ */
+@Remote async configure( agent: Agent, request: ConfigureTeamRequest, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Submit a new proposal for user confirmation.
+ * @param agent - Live root coordinator.
+ * @param request - New content and expected revision.
+ * @param signal - Cancellation before publication.
+ * @returns Workspace containing the pending proposal.
+ */
+async requestReview( agent: Agent, request: RequestTeamReview, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Record a human decision and notify the coordinator.
+ * @param agent - User-authorized root Session.
+ * @param request - Displayed revision, decision and optional feedback.
+ * @param signal - Cancellation before publication.
+ * @returns Workspace after the decision.
+ */
+@Remote async decideReview( agent: Agent, request: DecideTeamReview, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Retire an ambiguous request after the user checks the task board and member conversation.
+ * @param agent - User-authorized coordinator Session.
+ * @param request - Displayed workspace revision and request identity.
+ * @param signal - Cancellation before saving the acknowledgement.
+ * @returns Workspace ready to accept a new request identity for this member.
+ */
+@Remote async releaseAssignment( agent: Agent, request: ReleaseTeamAssignment, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Interrupt the coordinator and its manually configured members without deleting their assignments.
+ * @param agent - User-authorized root coordinator.
+ * @param signal - Cancellation before issuing the interrupt.
+ */
+@Remote async stop(agent: Agent, signal?: AbortSignal): Promise<void>
+
+/**
+ * Read bounded real event windows from the coordinator and its configured children.
+ * @param agent - User-authorized root Session.
+ * @param request - Exclusive per-source page offsets.
+ * @param signal - Cancellation during source observation.
+ * @returns Newest-first activity with stable source identity.
+ */
+@Remote async history(agent: Agent, request: TeamHistoryRequest, signal?: AbortSignal): Promise<TeamHistoryPage>
+
+/**
+ * Deliver a planning or approved execution assignment exactly once per request identity.
+ * @param agent - Exact live coordinator.
+ * @param request - Member assignment, idempotency identity and applicable approved revision.
+ * @param signal - Cancellation before cross-Session delivery.
+ * @returns Accepted assignment and child Session identities.
+ */
+async dispatch( agent: Agent, request: DispatchTeamRequest, signal?: AbortSignal, ): Promise<TeamDispatchReceipt>
+```
+
+Types: [Agent](core.zh.md)
+
+Source: [`packages/team/team-workspace/src/index.ts`](../../packages/team/team-workspace/src/index.ts)
 <!-- END GENERATED cordis-surface -->

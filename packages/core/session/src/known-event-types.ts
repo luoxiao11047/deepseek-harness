@@ -34,6 +34,7 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'compaction/prune',
   'compaction/start',
   'compaction/summary',
+  'context-budget/required',
   'deliverables/presented',
   'developer/message',
   'feedback/message-delete',
@@ -84,6 +85,11 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'web/deepseek-search-llm-request',
   'working-directory/change',
   'workspace-root/change',
+  'workspace-team/assignment',
+  'workspace-team/capabilities',
+  'workspace-team/configure',
+  'workspace-team/delivery-workflow',
+  'workspace-team/review',
   'workspace/changes',
 ])
 

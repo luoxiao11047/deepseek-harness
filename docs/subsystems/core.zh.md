@@ -212,14 +212,18 @@ interface AgentOptions {
   model?: string
   /** Adapter-owned reasoning effort for the selected provider/model route. */
   reasoningEffort?: ReasoningEffortId | undefined
+  /** Local total input plus reserved output capacity for this Agent alone. */
+  contextBudget?: ContextBudget | undefined
   /** Maximum output tokens for each conversation-model request. */
-  maxTokens?: number
+  maxTokens?: number | undefined
 }
 ```
 
 步骤准备在提示词组装前要求 `provider` 与 `model` 都存在。已弃用的 `agent/request` hook 可以更改请求控制参数，但必须保留该路由。显式 `reasoningEffort` 会为该路由的首次请求提供初始值；确切模型解析会校验该值，省略时则允许填入适配器默认值。提供 `maxTokens` 时，它必须是正安全整数，并限制每次对话模型请求的输出；省略时，系统会在写入请求 header 前填入确切模型的适配器默认值，否则提供方行为保持不变。agent 作用域的 `deployment:persona-prefix` 提示词段落可以遮蔽全局默认 persona。
 
 `AgentLoop` 在 `ctx.sessionProjections` 上注册 `modelSelection`，并通过每个 `agent.model` 实例提供选择操作。折叠包含继承的 fork 历史。`model/selection` 记录完整选择，但不进入模型历史。匹配的请求头会清除 `pending`，最近请求仍保留为 `lastUsed`。适配器默认的推理强度会被省略，使后续请求重新解析默认值。只有尚未记录选择或请求时，`next` 才为 null，此时由 `AgentOptions` 提供路由。[Agent 模型 API](../../packages/core/agent/README.zh.md)说明选择优先级与恢复策略。
+
+`modelSelection` 使用状态版本 4 保存 `contextBudget`，并从请求头同名字段恢复最近使用的预算；请求生成参数中不携带预算。
 
 ```ts type-equiv
 /** Agent-owned access to the model choice for future steps. */
@@ -254,6 +258,8 @@ interface ModelSelection {
   model: string
   /** Adapter-owned reasoning effort, or provider/default behavior when absent. */
   reasoningEffort?: ReasoningEffortId
+  /** Local total input plus reserved output capacity; independent of provider generation controls. */
+  contextBudget?: ContextBudget
 }
 ```
 
@@ -1064,6 +1070,28 @@ Reject a proposed step or replace the messages that enter it. Calling `next()` p
 ```
 
 Types: [Scoped](scope.zh.md) · [UserMessage](session.zh.md)
+
+Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
+
+<a id="agentrequest-admission--waterfall"></a>
+
+#### `agent/request-admission` — waterfall
+
+Admit the final frozen request under an explicit local context budget. A provider must estimate all messages and tool schemas and return true only when they fit. Missing providers return false; throwing or false prevents adapter dispatch.
+
+```ts cordis-catalog
+/**
+ * Admit the final frozen request under an explicit local context budget.
+ * A provider must estimate all messages and tool schemas and return true only when they fit.
+ * Missing providers return false; throwing or false prevents adapter dispatch.
+ * @param payload - Agent, final request and input capacity after output reservation.
+ * @param next - delegate to another admission provider.
+ * @mode waterfall
+ */
+'agent/request-admission'(this: Scoped<Agent>, payload: { agent: Agent; request: GenerateOptions; inputBudgetTokens: number }, next: () => Promise<boolean>): Promise<boolean>
+```
+
+Types: [GenerateOptions](llm-streaming.zh.md) · [Scoped](scope.zh.md)
 
 Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
 

@@ -1061,6 +1061,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Routes text to the configured synthesizer and streams its PCM; the read-aloud Remote is the consumer.',
   },
   {
+    key: 'teamWorkspace',
+    pkg: 'team-workspace',
+    title: 'Manually configured role teams',
+    mode: 'core',
+    consumers: ['tool-team-workspace'],
+    note: 'Owns the manual roster, versioned user requirements decisions and continuable task assignments; tools coordinate configured members.',
+  },
+  {
     key: 'agentTeams',
     pkg: 'agent-team',
     title: 'Agent Teams coordination domain',

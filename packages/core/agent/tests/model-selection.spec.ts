@@ -173,7 +173,7 @@ describe('Session model selection', () => {
     expect(model.current()).toEqual(inheritedSelection)
     expect(h.ctx.sessionProjections.snapshot(child).values.modelSelection).toEqual({ lastUsed: INITIAL, next: inheritedSelection })
 
-    const ownSelection = { provider: 'child', model: 'selected' }
+    const ownSelection = { provider: 'child', model: 'selected', contextBudget: { contextWindow: 2048 } }
     model.select(ownSelection)
     child.append('request/header', { header: { config: { provider: 'child', model: 'earlier' } }, reason: 'initial' })
     expect(model.current()).toEqual(ownSelection)
@@ -185,7 +185,7 @@ describe('Session model selection', () => {
   it('rebuilds subagent selection from missing or old checkpoints and replays a suffix from the current checkpoint', async () => {
     const h = await harness()
     h.header(INITIAL)
-    const inheritedSelection = { provider: 'parent', model: 'pending' }
+    const inheritedSelection = { provider: 'parent', model: 'pending', contextBudget: { contextWindow: 4096 } }
     h.record(inheritedSelection)
     const seed = h.session.snapshotEvents()
     const child = await createLiveSession(h.ctx, {
@@ -196,12 +196,12 @@ describe('Session model selection', () => {
     })
     const projection = await h.ctx.sessionProjections.register(modelSelectionProjectionDefinition)
     const model = new AgentModel(() => projection.stateOf(child), child, {})
-    const ownSelection = { provider: 'child', model: 'selected' }
+    const ownSelection = { provider: 'child', model: 'selected', contextBudget: { contextWindow: 2048 } }
     model.select(ownSelection)
     const rows = h.ctx.sessionProjections.checkpoint(child)
     const suffixStart = child.seq
     child.append('request/header', {
-      header: { config: { ...ownSelection, reasoningEffort: brandString<ReasoningEffortId>('high') }, adapterDefaults: { reasoningEffort: true } },
+      header: { config: { provider: ownSelection.provider, model: ownSelection.model, reasoningEffort: brandString<ReasoningEffortId>('high') }, contextBudget: ownSelection.contextBudget, adapterDefaults: { reasoningEffort: true } },
       reason: 'initial',
     })
     const events = child.snapshotEvents()
@@ -278,5 +278,26 @@ describe('installModelSelection()', () => {
     await expect(preStep(h.agent, selected, { messages: [], offered: [], step: 2 })).resolves.toMatchObject({
       messages: [expectedNotice('a0', 'a1')],
     })
+  })
+})
+
+describe('Context budget selection recovery', () => {
+  it('records required semantics before a detached budget selection and recovers header intent', async () => {
+    const h = await harness({ ...INITIAL, contextBudget: { contextWindow: 4096 } })
+    const current = h.current()!
+    current.contextBudget!.contextWindow = 12
+    expect(h.current()?.contextBudget).toEqual({ contextWindow: 4096 })
+    const chosen = { ...INITIAL, contextBudget: { contextWindow: 2048 } }
+    h.record(chosen)
+    expect(h.session.snapshotEvents().map(event => event.type)).toEqual(['context-budget/required', 'model/selection'])
+    h.session.append('request/header', { header: { config: INITIAL, contextBudget: { contextWindow: 2048 } }, reason: 'initial' })
+    expect(h.state()).toEqual({ lastUsed: chosen, pending: null })
+    h.record({ ...INITIAL, contextBudget: { contextWindow: 1024 } })
+    const replay = h.session.snapshotEvents().reduce(modelSelectionProjectionDefinition.apply,
+      modelSelectionProjectionDefinition.init(h.session.header, h.session.inheritedEventCount))
+    expect(replay).toEqual(h.state())
+    expect(replay.pending?.contextBudget).toEqual({ contextWindow: 1024 })
+    h.record({ ...INITIAL, contextBudget: { contextWindow: 1024 } })
+    expect(h.session.snapshotEvents()).toHaveLength(5)
   })
 })

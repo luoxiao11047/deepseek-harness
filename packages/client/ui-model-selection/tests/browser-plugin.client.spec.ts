@@ -153,6 +153,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   }>()
   ctx.provide('slots', {
     inject(_name: string, callback: () => () => void) { return callback() },
+    registerFactory: vi.fn(() => () => undefined),
     register(options: { name: string; locale?: string; inject?: (sessionId: SessionId) => ModelSelectInjected }) {
       seats.set(options.name, { inject: options.inject, locale: options.locale })
       return () => { seats.delete(options.name) }

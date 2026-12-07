@@ -195,6 +195,42 @@ describe('SDK persisted session resume', () => {
     })
   })
 
+  it.each([
+    { model: 'mock', budget: undefined, expected: 64_000 },
+    { model: 'other', budget: undefined, expected: undefined },
+    { model: 'mock', budget: 128_000, expected: 128_000 },
+  ])('applies the initialized context budget on resume: $model / $budget', async ({ model, budget, expected }) => {
+    const root = await storageRoot()
+    const first = await initialized(root)
+    await first.server.prompt({ sessionId: 'saved-budget', contentBlocks: [{ type: 'text', text: 'remember' }] })
+    await first.server.wait({ sessionId: 'saved-budget' })
+    first.ctx.agents.get(brandString<SessionId>('saved-budget'))!.model.select({
+      provider: 'mock', model: 'mock', contextBudget: { contextWindow: 64_000 },
+    })
+    await first.server.shutdown()
+    await first.ctx.fiber.dispose()
+    const second = await runtime(root)
+    second.ctx.on('agent/request-admission', ({ inputBudgetTokens }) => {
+      expect(inputBudgetTokens).toBe((expected ?? 0) - 4096)
+      return Promise.resolve(true)
+    })
+    vi.spyOn(second.adapter, 'resolveModel').mockImplementation((provider, id) => Promise.resolve({
+      provider, id, name: id, context: { contextWindow: 256_000 }, defaultMaxTokens: 4096,
+    }))
+    await second.server.initialize({
+      cwd: root, provider: 'mock', model, ...budget === undefined ? {} : { contextBudget: { contextWindow: budget } },
+    })
+    await second.server.resume({ sessionId: 'saved-budget' })
+    expect(second.ctx.agents.get(brandString<SessionId>('saved-budget'))!.model.current()).toEqual({
+      provider: 'mock', model, ...expected === undefined ? {} : { contextBudget: { contextWindow: expected } },
+    })
+    await second.server.prompt({ sessionId: 'saved-budget', contentBlocks: [{ type: 'text', text: 'continue' }] })
+    await second.server.wait({ sessionId: 'saved-budget' })
+    const header = second.events.map(notification => notification.event).find(event => event.type === 'request/header')?.data.header
+    expect(header?.contextBudget).toEqual(expected === undefined ? undefined : { contextWindow: expected })
+    expect(second.adapter.requests[0]).not.toHaveProperty('contextBudget')
+  })
+
   it('restores due reminders through the SDK owner after initialization and shares client resume', async () => {
     const root = await storageRoot()
     const first = await initialized(root)

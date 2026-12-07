@@ -145,6 +145,8 @@ interface SessionEventMap {
    * prepared call's capabilities determine adapter representation.
    */
   'request/context': RequestContext
+  /** Required reader support for Agent-local budgets; precedes budget-bearing selections and headers. */
+  'context-budget/required': { version: 1 }
   /**
    * Separates inherited or restored history from later lifecycle-owned work.
    * This log-only marker need not be at {@link Session.firstLiveSeq}: a fork
@@ -191,6 +193,8 @@ interface SessionEventMap {
 interface EpochHeader {
   /** The conversation's call configuration (provider, model, reasoning effort, and sampling scalars). */
   config: LlmCallConfig
+  /** Explicit Agent-local total capacity; absent follows model capacity. */
+  contextBudget?: ContextBudget
   /** Effective config fields materialized from the exact adapter rather than proposed by a caller. */
   adapterDefaults?: LlmCallConfigAdapterDefaults
   /** Assembled tool schemas; absent for a tool-less request. */

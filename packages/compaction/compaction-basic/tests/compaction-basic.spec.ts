@@ -1907,6 +1907,21 @@ describe('model-switch pressure', () => {
     return { ctx, adapter, compact }
   }
 
+  it('reevaluates same-model budget decreases and summarizes without changing the model capacity', async () => {
+    const { ctx, adapter } = harness()
+    vi.spyOn(adapter, 'resolveModel').mockImplementation((provider, model) => Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 8000 } }))
+    const session = await conversation(fixtureCtx, 4, 'fixture '.repeat(80))
+    session.append('request/header', { header: { config: { provider: MODEL, model: MODEL, maxTokens: 32 }, contextBudget: { contextWindow: 8000 } }, reason: 'change' })
+    const previous = session.requestHeader()
+    await agentEvents(ctx, agent(session, MODEL)).waterfall('agent/pre-step', {
+      turn: 5, step: 1, signal: SIGNAL, messages: [],
+      modelSelection: { provider: MODEL, model: MODEL, contextBudget: { contextWindow: 1000 } },
+    }, () => Promise.resolve({ kind: 'enter' as const, messages: [] }))
+    expect(adapter.lastOptions).toMatchObject({ provider: MODEL, model: MODEL, purpose: 'compaction' })
+    expect(session.snapshotEvents().filter(event => event.type === 'compaction/summary')).toHaveLength(1)
+    expect(session.requestHeader()).toEqual(previous)
+  })
+
   it('checks the newly selected window and summarizes with the previous model before the step opens', async () => {
     const { ctx, adapter } = harness()
     const session = await conversation(fixtureCtx, 4, 'fixture '.repeat(80))

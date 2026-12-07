@@ -8,7 +8,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Scoped } from '@deepseek-ai/dsh-scope'
 import type {
-  LlmAttemptId, LlmCallConfig, LlmFailure, MessageId, ReasoningEffortId, ResolvedRetryPolicy, StreamChunk,
+  ContextBudget, GenerateOptions, LlmAttemptId, LlmCallConfig, LlmFailure, MessageId, ReasoningEffortId, ResolvedRetryPolicy, StreamChunk,
 } from '@deepseek-ai/dsh-llm'
 import type { AgentCancelCause, Session, SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
 export type { AgentCancelCause } from '@deepseek-ai/dsh-session'
@@ -36,8 +36,10 @@ export interface AgentOptions {
   model?: string
   /** Adapter-owned reasoning effort for the selected provider/model route. */
   reasoningEffort?: ReasoningEffortId | undefined
+  /** Local total input plus reserved output capacity for this Agent alone. */
+  contextBudget?: ContextBudget | undefined
   /** Maximum output tokens for each conversation-model request. */
-  maxTokens?: number
+  maxTokens?: number | undefined
 }
 
 /** Options for {@link Agent.cancel}. */
@@ -372,6 +374,16 @@ declare module '@deepseek-ai/cordis' {
      * @mode waterfall
     */
     'agent/request'(this: Scoped<Agent>, payload: { agent: Agent; turn: number; step: number; signal: AbortSignal }, next: () => Promise<LlmCallConfig>): Promise<LlmCallConfig>
+    /**
+     * Admit the final frozen request under an explicit local context budget.
+     * A provider must estimate all messages and tool schemas and return true only when they fit.
+     * Missing providers return false; throwing or false prevents adapter dispatch.
+     * @param payload - Agent, final request and input capacity after output reservation.
+     * @param next - delegate to another admission provider.
+     * @mode waterfall
+     */
+    'agent/request-admission'(this: Scoped<Agent>, payload: { agent: Agent; request: GenerateOptions; inputBudgetTokens: number }, next: () => Promise<boolean>): Promise<boolean>
+
     /**
      * Handle one failed model-request attempt before the loop retries or closes
      * its step. A listener returns `{ kind: 'retry' }` without calling `next()`

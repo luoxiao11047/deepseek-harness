@@ -1,5 +1,6 @@
 /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
-import { memo, type ReactElement } from 'react'
+import { Fragment, memo, type ReactElement } from 'react'
+import type { RenderEntry } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
@@ -20,6 +21,31 @@ function isLocalSubmission(item: PendingInput): item is PendingSubmission {
 /** Whether the echo is a local submission that opens a new Turn. */
 function isTranscriptEcho(item: PendingInput): boolean {
   return isLocalSubmission(item) && item.placement === 'transcript'
+}
+
+/** Render a Turn's extension once, including when its last visible row is a process group. */
+const TurnAfterSeat = ({ entry, next, useChatNode, useChatGroup, useChat, renderSlot }: Pick<ChatFlowSlotProps,
+  'useChatNode' | 'useChatGroup' | 'useChat' | 'renderSlot'> & { entry: RenderEntry; next: RenderEntry | undefined }) => {
+  const nodeTurn = useChatNode(entry.kind === 'node' ? entry.key : '', (node) => {
+    const location = node?.location
+    return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.turn : undefined
+  })
+  const groupTurn = useChatGroup(entry.kind === 'group' ? entry.key : '', group => group?.data.turn)
+  const nextNodeTurn = useChatNode(next?.kind === 'node' ? next.key : '', (node) => {
+    const location = node?.location
+    return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.turn : undefined
+  })
+  const nextGroupTurn = useChatGroup(next?.kind === 'group' ? next.key : '', group => group?.data.turn)
+  const timeline = useChat(snapshot => snapshot.timeline)
+  const number = entry.kind === 'node' ? nodeTurn : groupTurn
+  if (number === undefined || number === (next?.kind === 'group' ? nextGroupTurn : nextNodeTurn)) return null
+  const turn = timeline.turns.get(number)
+  if (turn === undefined) return null
+  const index = timeline.turnOrder.indexOf(number)
+  const nextNumber = timeline.turnOrder[index + 1]
+  return renderSlot('conversation.chat.turn.after', {
+    turn, nextTurn: nextNumber === undefined ? undefined : timeline.turns.get(nextNumber), first: index === 0,
+  })
 }
 
 /** Render the flow without adding a DOM parent or changing keyed row positions. */
@@ -49,17 +75,22 @@ export const ChatFlow = memo(function ChatFlow({
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
     cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
   }
-  const rows = entries.map((entry) => {
+  const rows = entries.map((entry, index) => {
+    let row: ReactElement
     switch (entry.kind) {
       case 'node':
-        return <ChatNodeSeat {...seatProps} key={chatRenderKey(entry)} nodeKey={entry.key}
+        row = <ChatNodeSeat {...seatProps} nodeKey={entry.key}
           {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />
+        break
       case 'group':
-        return <ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
+        row = <ChatGroupSeat {...seatProps} groupKey={entry.key}
           useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />
+        break
       default:
         return assertNever(entry)
     }
+    return <Fragment key={chatRenderKey(entry)}>{row}<TurnAfterSeat entry={entry} next={entries[index + 1]}
+      useChat={useChat} useChatNode={useChatNode} useChatGroup={useChatGroup} renderSlot={renderSlot} /></Fragment>
   })
   // Transcript echoes open the running Turn and precede the status; steering
   // and Inbox echoes follow it, so the status stays on the running Turn's tail.

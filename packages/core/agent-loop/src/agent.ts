@@ -17,6 +17,7 @@ import type {
   PreStepDecision,
   RequestErrorAction,
 } from '@deepseek-ai/dsh-agent'
+import { markContextBudgetRequired } from '@deepseek-ai/dsh-session'
 import { AgentModel, agentEvents, assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { GenerateOptions, LlmCallConfig, Message, PreparedLlmCall } from '@deepseek-ai/dsh-llm'
 import {
@@ -30,7 +31,7 @@ import { assertNever, deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type { Scope } from '@deepseek-ai/dsh-scope'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { EpochHeader, RequestContext, Session, SessionId, SessionSeq, TurnEndReason, UserMessage } from '@deepseek-ai/dsh-session'
-import { ToolCallRecovery } from '@deepseek-ai/dsh-session'
+import { explicitRequestMaxTokens, ToolCallRecovery } from '@deepseek-ai/dsh-session'
 import { canonicalHeader, headerEquals } from '@deepseek-ai/dsh-session-store'
 import { renderContextSections } from '@deepseek-ai/dsh-system-prompt'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
@@ -458,7 +459,17 @@ export class ReactLoopAgent implements Agent {
         this.session.append('user/message', context, { surfaceOp: 'append' })
       }
       firstAttempt = false
-      const request = this.buildRequest(config, preparedCall, assembly.tools, { turn, step }, startsRequestSeries, signal)
+      const request = this.buildRequest(
+        config, preparedCall, assembly.tools, decision.selection.contextBudget, { turn, step }, startsRequestSeries, signal,
+      )
+      if (decision.selection.contextBudget !== undefined) {
+        const inputBudgetTokens = decision.selection.contextBudget.contextWindow - (config.maxTokens ?? 0)
+        const admitted = await this.dispatch.waterfall(
+          'agent/request-admission', { request, inputBudgetTokens }, () => Promise.resolve(false),
+        )
+        signal.throwIfAborted()
+        if (!admitted) throw new LlmError('Cannot admit the selected context budget: enable a context estimation provider and retry.', 'CONTEXT_BUDGET_UNAVAILABLE')
+      }
       const live = new AssistantStreamAttempt(
         this.session.id,
         ++this.assistantAttemptCounter,
@@ -602,13 +613,15 @@ export class ReactLoopAgent implements Agent {
 
     // A loop instance seeds output controls from its options until it logs its
     // own header; later steps re-resolve marked defaults.
-    const maxTokens = this.options.maxTokens
+    const maxTokens = Object.hasOwn(this.options, 'maxTokens')
+      ? this.options.maxTokens : explicitRequestMaxTokens(session.requestHeader())
     const persisted: Partial<LlmCallConfig> = this.requestHeaderLogged
       // oxlint-disable-next-line typescript/no-non-null-assertion -- the instance logged the header it now folds
       ? requestProposal(session.requestHeader()!)
       : maxTokens === undefined ? {} : { maxTokens }
     const { provider: _provider, model: _model, reasoningEffort: _effort, ...controls } = persisted
-    const seedConfig = deepFreeze(structuredClone({ ...controls, ...selection }))
+    const { contextBudget, ...routeSelection } = selection
+    const seedConfig = deepFreeze(structuredClone({ ...controls, ...routeSelection }))
     const proposedConfig = await this.dispatch.waterfall(
       'agent/request', { turn, step, signal },
       () => Promise.resolve(seedConfig),
@@ -623,11 +636,11 @@ export class ReactLoopAgent implements Agent {
     let config: LlmCallConfig
     let preparedCall: PreparedLlmCall | undefined
     try {
-      preparedCall = await this.loopCtx.llm.prepareCall(proposedConfig, signal)
+      preparedCall = await this.loopCtx.llm.prepareCall(proposedConfig, signal, undefined, contextBudget)
       config = preparedCall.config
     } catch (error: unknown) {
       // Middleware may serve an unregistered route; terminal dispatch still requires an adapter.
-      if (!(error instanceof LlmError) || error.code !== 'NO_ADAPTER') throw error
+      if (contextBudget !== undefined || !(error instanceof LlmError) || error.code !== 'NO_ADAPTER') throw error
       config = proposedConfig
     }
     signal.throwIfAborted()
@@ -639,6 +652,7 @@ export class ReactLoopAgent implements Agent {
     config: LlmCallConfig,
     preparedCall: PreparedLlmCall | undefined,
     tools: GenerateOptions['tools'] & object,
+    contextBudget: ModelSelection['contextBudget'],
     position: { turn: number; step: number },
     startsRequestSeries: boolean,
     signal: AbortSignal,
@@ -647,10 +661,12 @@ export class ReactLoopAgent implements Agent {
     const surfaceGeneration = session.surface.contentGeneration
     const header = canonicalHeader({
       config,
+      ...contextBudget === undefined ? {} : { contextBudget },
       ...preparedCall === undefined ? {} : { adapterDefaults: preparedCall.adapterDefaults },
       ...tools.length > 0 ? { tools } : {},
     })
     const baseline = this.session.requestHeader()
+    if (contextBudget !== undefined) markContextBudgetRequired(session)
     const startsSeries = startsRequestSeries
       || this.requestSurfaceGeneration !== surfaceGeneration
     let headerSeq: SessionSeq | undefined

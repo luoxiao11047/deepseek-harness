@@ -42,6 +42,7 @@ with DeepSeekHarness(
     model="deepseek-v4-flash",
     reasoning_effort="max",
     max_tokens=49_152,
+    context_budget={"contextWindow": 128_000},
 ) as harness:
     result = harness.run("Say hi.", session_id="example-001")
 
@@ -63,6 +64,8 @@ with DeepSeekHarness(dsh_home="/absolute/path/to/saved-home") as harness:
 ```
 
 <a id="run-text-and-commands"></a>
+`context_budget={"contextWindow": 128_000}` sets a local total-token window through the exported `ContextBudget` TypedDict. The runtime validates the model capacity and output reservation before accepting initialization, and the profile must provide context estimation. This value stays outside provider generation parameters. A same-route resume preserves the saved budget when this option is omitted; a new value replaces it.
+
 ## Run text and commands
 
 `session.run(input, on_notification=...)` is the public prompt-or-command input entry for strings and content-block arrays. Both use the runtime's [supported command forms and Desktop aliases](../../packages/sdk/server/README.md#command-input); unrecognized input remains an ordinary prompt with its original block order. Ordinary input, including images, uses the existing prompt queue. Command admission and timing remain owned by the native handler.

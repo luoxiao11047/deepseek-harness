@@ -10,7 +10,7 @@ import { CompactionEngine, ManualCompactionError } from '@deepseek-ai/dsh-compac
 import type { CompactionResult, CompactionTrigger } from '@deepseek-ai/dsh-compaction'
 import type { EpochHeader, Session, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
-import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, resolveContextBudget } from '@deepseek-ai/dsh-llm'
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { Agent, ModelSelection, PreStepDecision } from '@deepseek-ai/dsh-agent'
@@ -63,11 +63,15 @@ function completeRoute(route: { provider?: string; model?: string } | undefined)
  */
 function switchedHeader(previous: EpochHeader | undefined, selection: Readonly<ModelSelection>): EpochHeader | undefined {
   if (previous === undefined || completeRoute(previous.config) === undefined) return undefined
-  if (previous.config.provider === selection.provider && previous.config.model === selection.model) return undefined
-  const config: LlmCallConfig = { ...previous.config, ...selection }
+  if (previous.config.provider === selection.provider && previous.config.model === selection.model
+    && previous.contextBudget?.contextWindow === selection.contextBudget?.contextWindow) return undefined
+  const { contextBudget, ...route } = selection
+  const config: LlmCallConfig = { ...previous.config, ...route }
   if (selection.reasoningEffort === undefined) delete config.reasoningEffort
   if (previous.adapterDefaults?.maxTokens === true) delete config.maxTokens
   const header: EpochHeader = { ...previous, config }
+  if (contextBudget === undefined) delete header.contextBudget
+  else header.contextBudget = contextBudget
   delete header.adapterDefaults
   return header
 }
@@ -164,6 +168,24 @@ export class BasicCompactionEngine extends CompactionEngine {
     super(ctx)
     this.config = resolveConfig(config)
     this.answeredRoute = this.ctx.sessionProjections.register(answeredRouteProjectionDefinition)
+    this.ctx.on('agent/request-admission', ({ agent, inputBudgetTokens }) => {
+      let totalTokens: number
+      try {
+        totalTokens = this.ctx.tokenMeter.measure(agent.session).totalTokens
+      } catch (cause: unknown) {
+        throw new LlmError('Cannot estimate the complete request for the selected context budget; restore token estimation and retry.', 'CONTEXT_BUDGET_UNAVAILABLE', { cause })
+      }
+      if (!Number.isFinite(totalTokens) || totalTokens < 0) {
+        throw new LlmError('Context estimation returned no usable token count; restore token estimation and retry.', 'CONTEXT_BUDGET_UNAVAILABLE')
+      }
+      if (totalTokens > inputBudgetTokens) {
+        throw new LlmError(
+          'Estimated request input exceeds the selected context budget after reserving output; compact the conversation, reduce input or select a larger budget.',
+          'CONTEXT_BUDGET_EXCEEDED',
+        )
+      }
+      return Promise.resolve(true)
+    })
     if (this.config.auto) this._registerAutomaticCompaction()
   }
 
@@ -364,11 +386,16 @@ export class BasicCompactionEngine extends CompactionEngine {
         + 'configure contextWindow on that adapter model',
       )
     }
-    const spec = resolveCompactSpec(
-      policy,
-      info.context.contextWindow,
-      reservedCompletionTokens(header, info.defaultMaxTokens),
-    )
+    const context = header.contextBudget === undefined ? info.context : resolveContextBudget(header.config, info, header.contextBudget)
+    const reservedTokens = reservedCompletionTokens(header, info.defaultMaxTokens)
+    const pressurePolicy = header.contextBudget === undefined ? policy : {
+      ...policy,
+      headroomTokens: Math.min(
+        policy.headroomTokens,
+        Math.floor((context.contextWindow - reservedTokens) * (1 - policy.thresholdRatio)),
+      ),
+    }
+    const spec = resolveCompactSpec(pressurePolicy, context.contextWindow, reservedTokens)
     if (measurement.totalTokens < spec.thresholdTokens) return null
 
     // Once pressure qualifies, land the model-free pass before choosing a

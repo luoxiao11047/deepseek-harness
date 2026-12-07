@@ -295,6 +295,7 @@ export function ChatView({
                 entries, pendingInputs, lastInputTurn, deferCollapse,
                 cwd, openFile: requestOpenFile, inspectCall, inspectRequest, forkAt, loadImage,
               }, { hookContext: flowContext })}
+              {renderSlot('conversation.chat.after', {})}
             </MarkdownDelegateProvider>
             <div ref={interactionSurfaceRef} className={css.textInteraction} data-text-interaction-surface=""
               aria-hidden={textInteraction.active === null}>

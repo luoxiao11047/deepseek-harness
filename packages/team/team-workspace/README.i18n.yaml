@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/team/team-workspace/README.md
+/:
+  en: b0b3fdece1327db7
+  zh: 91da14e31d990637
+/deepseek-ai-dsh-team-workspace:
+  en: f85747e7a44e303c
+  zh: fb88fcae680faee0
+/deepseek-ai-dsh-team-workspace/summary:
+  en: 6797b2bbc0f5ba2d
+  zh: cedc3ab28d154af1
+/deepseek-ai-dsh-team-workspace/table-of-contents:
+  en: 53f212b503035d31
+  zh: 2d45e08c6d6291aa
+/deepseek-ai-dsh-team-workspace/profile-defaults:
+  en: 79ed42d1575c57b5
+  zh: 6cfda7125e99ebbf
+/deepseek-ai-dsh-team-workspace/member-resources:
+  en: 8267bd5a0e02a549
+  zh: 33a40a67789c90ff
+/deepseek-ai-dsh-team-workspace/requirements-and-assignments:
+  en: 577f7bc756a50808
+  zh: 3454eb1218d742f4
+/deepseek-ai-dsh-team-workspace/activity:
+  en: ecaa337949faa54e
+  zh: b0bef4f85db746a2
+/deepseek-ai-dsh-team-workspace/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-team-workspace/model-experience/assignments-and-decisions:
+  en: 540894d9b1158047
+  zh: ebf7ed264b13f015
+/deepseek-ai-dsh-team-workspace/model-experience/assignments-and-decisions/what-the-model-sees:
+  en: 774b624f889a9dee
+  zh: 7308e4ea5268da4b
+/deepseek-ai-dsh-team-workspace/model-experience/assignments-and-decisions/token-effect:
+  en: 433507aed4b75e54
+  zh: 271b155e76cfbb5c
+/deepseek-ai-dsh-team-workspace/model-experience/assignments-and-decisions/kv-cache-effect:
+  en: 621ac9003c8d600e
+  zh: e9fdc9f2c353cf5d
+/deepseek-ai-dsh-team-workspace/known-limitations-and-deferred-work:
+  en: 4d1ed922715ccb8d
+  zh: 0a05a29b25b93b05
+/deepseek-ai-dsh-team-workspace/known-limitations-and-deferred-work/dev-note:
+  en: b6839020467e3f55
+  zh: 35997e68013d7309

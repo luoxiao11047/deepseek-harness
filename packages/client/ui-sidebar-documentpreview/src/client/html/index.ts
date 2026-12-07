@@ -1,12 +1,35 @@
 /** Builtin HTML metadata and keyed body registration; assembly belongs to the package entry. */
 import type { Context } from '@deepseek-ai/cordis'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {} from '../index.ts'
 import type { DocumentPreviewDefinition } from '../document/registry.ts'
 import { hostFileOf } from '../rpc.ts'
 import { HtmlBody } from './HtmlBody.tsx'
+import { HtmlInline } from './HtmlInline.tsx'
 import type { HtmlBodyInjected } from './HtmlBody.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotFactoryMap {
+    /** Supplied HTML in an opaque frame, without any related-file reader. */
+    'document.html.inline': {
+      scope: 'root'
+      locale: 'documentHtml'
+      props: {
+        /** Complete HTML document or fragment. */
+        html: string
+        /** Accessible title of this preview. */
+        title: string
+        /** Artifact and revision identity; a change replaces its browsing context. */
+        documentId: string
+        /** Request scripts only when the accepted Coding Tools preference allows them. */
+        interactive?: boolean
+      }
+      inject: { hooks: { interactivePreview: ObservableSnapshot<boolean> } }
+    }
+  }
+}
 
 /** HTML implementation identity, shared by metadata and the keyed slot. */
 export const HTML_BODY_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/html'
@@ -27,6 +50,10 @@ export function htmlBodyDefinition(title: () => string): DocumentPreviewDefiniti
 export function apply(ctx: Context): void {
   const t = ctx.locale.bind('documentHtml')
   ctx.effect(() => ctx.locale.register('documentHtml', { zh, en, ja, es, fr, de, ru, pt }))
+  ctx.effect(() => ctx.slots.registerFactory({
+    name: 'document.html.inline', scope: 'root', locale: 'documentHtml',
+    inject: () => ({ hooks: { interactivePreview: ctx.configForms.developerTools.enabled } }),
+  }, HtmlInline))
   ctx.effect(() => ctx.documentPreviews.register(htmlBodyDefinition(() => t('title'))))
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register(
     {

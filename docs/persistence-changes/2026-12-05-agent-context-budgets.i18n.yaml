@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-05-agent-context-budgets.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-05-agent-context-budgets.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-05-agent-context-budgets:
+  en: 2d907abdd38fd4e5
+  zh: fbac4e36bd3dfd58
+/2026-12-05-agent-context-budgets/summary:
+  en: ad0fa5f62e2c5dbb
+  zh: d69de43b1e726489
+/2026-12-05-agent-context-budgets/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-05-agent-context-budgets/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-05-agent-context-budgets/compatibility:
+  en: 50b029a267e19d26
+  zh: 66c6b34909ad2208
+/2026-12-05-agent-context-budgets/verification:
+  en: 4c411ac6c1c5d604
+  zh: 970295040882f5da
+/2026-12-05-agent-context-budgets/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

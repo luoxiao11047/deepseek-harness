@@ -677,3 +677,25 @@ describe('malformed replay and listener lifecycle', () => {
     await secondFiber.dispose()
   })
 })
+
+it.each([
+  { previous: undefined, next: 512 },
+  { previous: 2048, next: 512 },
+  { previous: 512, next: undefined },
+])('preserves provider usage when only the local budget changes from $previous to $next', async ({ previous, next }) => {
+  const ctx = meterContext()
+  const service = meter()
+  const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>('budget-anchor') })
+  const original = header('model', previous === undefined ? {} : { contextBudget: { contextWindow: previous } })
+  appendSuccessfulCall(session, original, { usage: { inputTokens: 1000, outputTokens: 10 } })
+  const updated = header('model', next === undefined ? {} : { contextBudget: { contextWindow: next } })
+  expect(service.measure(session).baseline).toMatchObject({ kind: 'usage', tokens: 1010 })
+  expect(service.measure(session, updated).baseline).toMatchObject({ kind: 'usage', tokens: 1010 })
+  appendHeader(session, updated)
+  const measured = service.measure(session)
+  expect(measured.baseline).toMatchObject({ kind: 'usage', tokens: 1010 })
+  expect(measured.totalTokens).toBeGreaterThan(480)
+  const restored = await createUnpublishedSession(ctx, { id: brandString<SessionId>('restored-budget-anchor'), seed: session.snapshotEvents() })
+  expect(service.measure(restored).totalTokens)
+    .toBe(measured.totalTokens)
+})

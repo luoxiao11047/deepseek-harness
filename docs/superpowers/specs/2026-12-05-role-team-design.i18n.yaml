@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for 2026-12-05-role-team-design.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/specs/2026-12-05-role-team-design.md
+/role-based-agent-collaboration-design:
+  en: 520e86eb55c7321e
+  zh: e31bbe69b0ff4ce9
+/role-based-agent-collaboration-design/summary:
+  en: b706d873941ea253
+  zh: 63279765bf212a1b
+/role-based-agent-collaboration-design/contents:
+  en: 0bbcbb54e0f63099
+  zh: f743b4ff3b146b24
+/role-based-agent-collaboration-design/team-configuration:
+  en: 07f99571e629950c
+  zh: 1bb47b83cd9f07e2
+/role-based-agent-collaboration-design/team-configuration/profile-defaults:
+  en: 926cb3535e64d5ab
+  zh: d92ca433e32335b8
+/role-based-agent-collaboration-design/work-and-confirmation:
+  en: d7292cea7d0b1e9a
+  zh: d730efe086932cb0
+/role-based-agent-collaboration-design/visible-collaboration:
+  en: ea6b70813bb4eb48
+  zh: 6bc41f3ab3abf418
+/role-based-agent-collaboration-design/runtime-integration:
+  en: 70ecd12b130e2993
+  zh: 5e804a064d19fa8c
+/role-based-agent-collaboration-design/acceptance:
+  en: 933cd4cae1c519cb
+  zh: 16e4d0ea40fbaf00

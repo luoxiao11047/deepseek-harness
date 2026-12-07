@@ -27,11 +27,12 @@ export class DeepSeekHarness implements AsyncDisposable {
   private readonly model: string
   private readonly reasoningEffort: DeepSeekHarnessOptions['reasoningEffort']
   private readonly maxTokens: number | undefined
+  private readonly contextBudget: DeepSeekHarnessOptions['contextBudget']
   private readonly approvalRequests: boolean | undefined
   private initialized: Promise<void> | undefined
   private closed = false
 
-  /** @param options - dsh launch configuration plus the session route, effort, and output cap. */
+  /** @param options - dsh launch configuration plus the session route, effort, output cap, and local context budget. */
   constructor(options?: DeepSeekHarnessOptions)
   constructor(options: DeepSeekHarnessOptions = {}, clientFactory?: () => HarnessClient) {
     this.createClient = clientFactory ?? (() => new HarnessClient(options))
@@ -44,6 +45,7 @@ export class DeepSeekHarness implements AsyncDisposable {
     this.model = options.model ?? 'deepseek-v4-flash'
     this.reasoningEffort = options.reasoningEffort
     this.maxTokens = options.maxTokens
+    this.contextBudget = options.contextBudget === undefined ? undefined : { ...options.contextBudget }
     this.approvalRequests = options.approvalRequests
   }
 
@@ -78,6 +80,7 @@ export class DeepSeekHarness implements AsyncDisposable {
           model: this.model,
           ...this.reasoningEffort === undefined ? {} : { reasoningEffort: this.reasoningEffort },
           ...this.maxTokens === undefined ? {} : { maxTokens: this.maxTokens },
+          ...this.contextBudget === undefined ? {} : { contextBudget: { ...this.contextBudget } },
           ...this.approvalRequests === undefined ? {} : { approvalRequests: this.approvalRequests },
         })
       } catch (error) {

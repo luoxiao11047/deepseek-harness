@@ -556,7 +556,9 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | Package | Config | Description |
 |---|---|---|
 | `@deepseek-ai/dsh-agent-team` | yes | Shared task DAG and change waits for subagent trees |
+| `@deepseek-ai/dsh-team-workspace` | yes | Manually configured role teams and revisioned requirements decisions |
 | `@deepseek-ai/dsh-tool-agent-team` | yes | Scoped model-facing Agent Teams tools over ctx.agentTeams |
+| `@deepseek-ai/dsh-tool-team-workspace` | yes | Coordination tools for manually configured role teams |
 
 ## telemetry
 

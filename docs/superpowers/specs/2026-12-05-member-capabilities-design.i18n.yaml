@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-05-member-capabilities-design.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/specs/2026-12-05-member-capabilities-design.md
+/member-skills-and-mcp-design:
+  en: e4125b0a40ce3351
+  zh: 09332a221bf68702
+/member-skills-and-mcp-design/summary:
+  en: 34870d791feba33c
+  zh: dc76a7fb4297af52
+/member-skills-and-mcp-design/member-configuration:
+  en: a92e4369937ecfda
+  zh: adefe4bed00df729
+/member-skills-and-mcp-design/acceptance-and-lifetime:
+  en: ebf6bbac54a3374d
+  zh: 1dc8da3f2fd3500f
+/member-skills-and-mcp-design/scope-and-verification:
+  en: 858654ecdb8ebdfd
+  zh: 3ed45341c54be654

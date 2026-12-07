@@ -16,7 +16,7 @@ from typing import Callable, TypeAlias, TypeVar
 from pydantic import BaseModel, ValidationError
 
 from .errors import JsonRpcError, SdkProtocolError, TransportClosedError
-from .models import CommandExecution, IncomingRequest, InitializeResponse, JsonObject, JsonValue, Notification, ResumeSessionOptions, UserQuestionAnswer, UserQuestionRequest
+from .models import CommandExecution, ContextBudget, IncomingRequest, InitializeResponse, JsonObject, JsonValue, Notification, ResumeSessionOptions, UserQuestionAnswer, UserQuestionRequest
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 # Every line the runtime writes to stderr, as it arrives. The host's logging configuration decides whether it is shown.
@@ -159,6 +159,7 @@ class HarnessClient:
         model: str,
         reasoning_effort: str | None = None,
         max_tokens: int | None = None,
+        context_budget: ContextBudget | None = None,
         approval_requests: bool = False,
     ) -> InitializeResponse:
         """Initialize the runtime; approval_requests enables approval/request reception.
@@ -178,6 +179,8 @@ class HarnessClient:
             payload["reasoningEffort"] = reasoning_effort
         if max_tokens is not None:
             payload["maxTokens"] = max_tokens
+        if context_budget is not None:
+            payload["contextBudget"] = {"contextWindow": context_budget["contextWindow"]}
         if self._user_question_handler is not None:
             payload["capabilities"] = {"userQuestions": True}
         try:

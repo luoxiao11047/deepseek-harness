@@ -100,6 +100,11 @@ Every stream ends in exactly one terminal `finish` chunk: `{ kind: 'error', fail
 
 -----
 
+<a id="context-budgets"></a>
+### Context budgets
+
+`ContextBudget { contextWindow }` sets a per-Agent capacity without modifying the model catalog. `prepareCall(config, signal?, configure?, contextBudget?)` takes it separately from `LlmCallConfig`; neither the selected budget nor effective capacity is sent as a provider generation parameter. `resolveContextBudget()` requires a positive safe integer, known model capacity, a budget no larger than that capacity, and a known positive output reservation smaller than the budget. The prepared call exposes the effective context for request logging and compaction. Omission retains the declared model context.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

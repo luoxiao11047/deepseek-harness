@@ -57,6 +57,8 @@ Ordinary resume keeps the recorded choice. An entry point explicitly overriding 
 
 For scoped switch notices, call `installModelSelection(agentCtx)` from `dsh-agent` during Agent setup. The scope owns the listener and removes it on disposal.
 
+`ModelSelection.contextBudget` optionally selects this Agent's context-window token budget. Omission in a complete `select()` choice uses the model default; `current()` returns the saved budget with the route. `AgentOptions.contextBudget` supplies the initial choice, and an explicit `undefined` clears an inherited initial budget. The budget remains separate from provider generation parameters. Each Agent keeps its own selection and compaction state. See [LLM budget validation](../../llm/llm/README.md#context-budgets) and [request admission](../agent-loop/README.md#context-budgets).
+
 ### Drive an agent's conversation
 
 The handle's methods route identified user-role messages into the agent's inbox. `followup()` queues an ordinary next-turn prompt and wakes the driver; `steer()` submits next-step input and wakes it; `inject()` adds model-facing context without waking the driver, so it lands in the next admitted step. `cancel(cause)` aborts the active activity and, unless `keepInbox` is set, clears pending work; `whenIdle()` resolves after the whole agent reaches quiescence. A queue-write failure during cancellation still aborts active work and propagates to the caller.

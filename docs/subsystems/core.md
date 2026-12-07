@@ -208,14 +208,18 @@ interface AgentOptions {
   model?: string
   /** Adapter-owned reasoning effort for the selected provider/model route. */
   reasoningEffort?: ReasoningEffortId | undefined
+  /** Local total input plus reserved output capacity for this Agent alone. */
+  contextBudget?: ContextBudget | undefined
   /** Maximum output tokens for each conversation-model request. */
-  maxTokens?: number
+  maxTokens?: number | undefined
 }
 ```
 
 Step preparation requires `provider` and `model` before prompt assembly. The deprecated `agent/request` hook may change request controls but must preserve that route. An explicit `reasoningEffort` seeds the first request on that route; exact-model resolution validates it, while omission allows the adapter default to materialize. When present, `maxTokens` must be a positive safe integer and caps every conversation-model request; omission allows the exact-model adapter default to materialize before the request header, or otherwise leaves provider behavior unchanged. An agent-scoped `deployment:persona-prefix` prompt section may shadow the global default persona.
 
 `AgentLoop` registers `modelSelection` on `ctx.sessionProjections` and exposes selection operations through each `agent.model` instance. The fold includes inherited fork history. `model/selection` records a complete choice without entering model history. A matching request header clears `pending`; the latest request remains `lastUsed`. Adapter-defaulted effort is omitted so later requests resolve the default again. `next` is null only before either a choice or a request is recorded; in that case `AgentOptions` supplies the route. The [Agent model API](../../packages/core/agent/README.md) describes selection precedence and resume policy.
+
+`modelSelection` uses state version 4 to retain `contextBudget` and recover the last-used budget from the request header sibling field; generation parameters never carry the budget.
 
 ```ts type-equiv
 /** Agent-owned access to the model choice for future steps. */
@@ -250,6 +254,8 @@ interface ModelSelection {
   model: string
   /** Adapter-owned reasoning effort, or provider/default behavior when absent. */
   reasoningEffort?: ReasoningEffortId
+  /** Local total input plus reserved output capacity; independent of provider generation controls. */
+  contextBudget?: ContextBudget
 }
 ```
 
@@ -1052,6 +1058,28 @@ Reject a proposed step or replace the messages that enter it. Calling `next()` p
 ```
 
 Types: [Scoped](scope.md) · [UserMessage](session.md)
+
+Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
+
+<a id="agentrequest-admission--waterfall"></a>
+
+#### `agent/request-admission` — waterfall
+
+Admit the final frozen request under an explicit local context budget. A provider must estimate all messages and tool schemas and return true only when they fit. Missing providers return false; throwing or false prevents adapter dispatch.
+
+```ts cordis-catalog
+/**
+ * Admit the final frozen request under an explicit local context budget.
+ * A provider must estimate all messages and tool schemas and return true only when they fit.
+ * Missing providers return false; throwing or false prevents adapter dispatch.
+ * @param payload - Agent, final request and input capacity after output reservation.
+ * @param next - delegate to another admission provider.
+ * @mode waterfall
+ */
+'agent/request-admission'(this: Scoped<Agent>, payload: { agent: Agent; request: GenerateOptions; inputBudgetTokens: number }, next: () => Promise<boolean>): Promise<boolean>
+```
+
+Types: [GenerateOptions](llm-streaming.md) · [Scoped](scope.md)
 
 Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
 

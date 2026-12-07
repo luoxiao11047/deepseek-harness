@@ -20,6 +20,12 @@ describe('initial child model selection', () => {
     expect(requireInitialModel({ provider: 'p', model: 'm' })).toEqual({ provider: 'p', model: 'm' })
   })
 
+  it('captures an explicit context budget without output controls', () => {
+    const contextBudget = { contextWindow: 32000 }
+    expect(requireInitialModel({ provider: 'p', model: 'm', contextBudget, maxTokens: 2048 }))
+      .toEqual({ provider: 'p', model: 'm', contextBudget })
+  })
+
   it.each<AgentOptions>([{}, { provider: 'p' }, { model: 'm' }])('rejects an unresolved route: %j', (options) => {
     expect(() => requireInitialModel(options)).toThrow(expect.objectContaining({ code: 'MODEL_UNAVAILABLE' }))
   })

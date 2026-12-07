@@ -57,6 +57,7 @@ import {
 } from '@deepseek-ai/dsh-session-snapshot'
 import {
   DeepSeekHarness,
+  type ContextBudget,
   type HarnessNotification,
   type NotificationSubscription,
   type RunResult,
@@ -150,6 +151,20 @@ interface SdkAssertions {
 }
 
 const SDK_ASSERTIONS: Readonly<Record<string, SdkAssertions>> = {
+  'role-team-review': {
+    expectedFinalResponse: 'ROLE_TEAM_REVIEW_PENDING',
+    patches: [fileURLToPath(new URL('./role-team-review/runtime.cordis.yml', import.meta.url))],
+    expectedTools: {
+      list_agents: [],
+      send_message: ['agent', 'message'],
+      team_task_get: ['task_id'],
+      team_task_list: [],
+      team_workspace_dispatch: ['member_id', 'phase', 'subject', 'description', 'request_id'],
+      team_workspace_read: [],
+      team_workspace_request_review: ['expected_revision', 'content'],
+      wait_agent: [],
+    },
+  },
   'team-default-enabled': {
     expectedFinalResponse: 'TEAM_CONFIG_OK',
     patches: [
@@ -472,6 +487,7 @@ function contextOf(logs: readonly { content: string; header: Record<string, unkn
   return {
     sessionIds: logs.flatMap(log => typeof log.header.id === 'string' ? [log.header.id] : []),
     cwd,
+    cwdAliases: [jsonStringContents(cwd)],
   }
 }
 
@@ -492,12 +508,25 @@ async function fixtureFiles(scenario: CorpusScenario): Promise<string[]> {
   }))
 }
 
+/** JSON strings can embed a JSON-quoted working directory in model context. */
+function jsonStringContents(value: string): string {
+  return JSON.stringify(value).slice(1, -1)
+}
+
+/** Tokenize the workspace path, including the JSON spelling stored inside prompt text. */
+function tokenizeSdkFixtureWorkspace(rawLog: string, cwd: string): string {
+  const quotedPath = jsonStringContents(cwd)
+  const log = quotedPath === cwd ? rawLog : rawLog.replaceAll(jsonStringContents(quotedPath), () => '{{cwd}}')
+  return tokenizeSessionFixtureCwd(log, cwd)
+}
+
 async function hydrateReplayFixtures(scenario: CorpusScenario, cwd: string): Promise<string[]> {
   const root = join(cwd, '.replay-fixtures')
+  const escapedCwd = jsonStringContents(cwd)
   await mkdir(root, { recursive: true })
   return Promise.all((await fixtureFiles(scenario)).map(async (source) => {
     const destination = join(root, basename(source))
-    await writeFile(destination, (await readFile(source, 'utf8')).replaceAll('{{cwd}}', cwd))
+    await writeFile(destination, (await readFile(source, 'utf8')).replaceAll('{{cwd}}', () => escapedCwd))
     return destination
   }))
 }
@@ -802,7 +831,7 @@ function authoredPatches(scenario: CorpusScenario, replaying: boolean): string[]
 }
 
 /** One SDK-controlled recorded scenario against a fresh SDK-profile subprocess. */
-async function runScenario(scenario: CorpusScenario): Promise<{
+async function runScenario(scenario: CorpusScenario, contextBudget?: ContextBudget): Promise<{
   results: RunResult[]
   notifications: HarnessNotification[]
   observedMethods: ReadonlySet<string>
@@ -840,6 +869,13 @@ async function runScenario(scenario: CorpusScenario): Promise<{
     ...scenario.name === 'session-resume' && !recording ? [join(scenario.dir, 'replay.cordis.yml')] : [],
   ]
     .map((patch, index) => materializeProfilePatch(patch, cwd, scenario.manifest.profile, patchRoot, index))
+  if (contextBudget !== undefined) {
+    const budgetPatch = join(patchRoot, 'agent-context-budget.yml')
+    await writeFile(budgetPatch, JSON.stringify([{ id: 'llm-replay', config: { providers: [{
+      id: route.provider, models: [{ id: route.model, contextWindow: 256_000, defaultMaxTokens: 4096 }],
+    }] } }]))
+    patches.push(budgetPatch)
+  }
   let childSessionsRoot: string | undefined
   let childEnvironment: Record<string, string> = {}
   if (assertions.dshSdkChild !== undefined) {
@@ -930,6 +966,7 @@ async function runScenario(scenario: CorpusScenario): Promise<{
     cwd,
     provider: route.provider,
     model,
+    ...contextBudget === undefined ? {} : { contextBudget },
     ...onUserQuestion === undefined ? {} : { onUserQuestion },
   })
   let harness = createHarness()
@@ -1243,6 +1280,25 @@ async function verifyHeaders(
 }
 
 describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
+  it.skipIf(recording || refreshing)('replays text-turn with an Agent-local context budget', async () => {
+    const scenario = sdkScenarios.find(candidate => candidate.name === 'text-turn')
+    if (scenario === undefined) throw new Error('The SDK text-turn fixture is required')
+    const { results, logs } = await runScenario(scenario, { contextWindow: 128_000 })
+    expect(logs).toHaveLength(1)
+    const events = parseSessionLog(logs[0]!.content)
+    const headers = events.filter(event => event.type === 'request/header').map(event => event.data.header)
+    expect({
+      required: events.filter(event => event.type === 'context-budget/required').map(event => event.data),
+      budgets: headers.map(header => header.contextBudget),
+      providerHasBudget: headers.map(header => Object.hasOwn(header.config, 'contextBudget')),
+      capacities: events.filter(event => event.type === 'request/context').map(event => event.data.contextWindow),
+      finishReasons: results.map(result => result.finishReason),
+    }).toEqual({
+      required: [{ version: 1 }], budgets: [{ contextWindow: 128_000 }], providerHasBudget: [false],
+      capacities: [128_000], finishReasons: ['completed'],
+    })
+  })
+
   it('restores the retained V3 max-tokens recording after an interrupted next-turn restart', async () => {
     const path = join(corpusRoot, 'sdk/max-tokens-continue/session.v3.jsonl')
     const fixture = await readFile(path, 'utf8')
@@ -1720,7 +1776,7 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
 
       if (recording) {
         expectedContents = redactSessionSnapshotIds(stabilizeFixtureMessageIds(
-          ordered.map(log => scrubSessionSnapshot(tokenizeSessionFixtureCwd(log.content))),
+          ordered.map(log => scrubSessionSnapshot(tokenizeSdkFixtureWorkspace(log.content, cwd))),
           expectedContents,
         ))
       }
@@ -1736,8 +1792,9 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
         const refreshed = ordered.map((log, index) => {
           const existing = expectedContents[index]
           if (existing === undefined) throw new Error(`no fixture for persisted log ${index}`)
-          return scrubSessionSnapshot(tokenizeSessionFixtureCwd(
+          return scrubSessionSnapshot(tokenizeSdkFixtureWorkspace(
             stabilizeRefreshLog(log.content, existing, replacements, actualContext),
+            cwd,
           ))
         })
         expectedContents = redactSessionSnapshotIds(stabilizeFixtureMessageIds(reconcileCatalogCreationTimes(refreshed, 'preserve-headers'), expectedContents))

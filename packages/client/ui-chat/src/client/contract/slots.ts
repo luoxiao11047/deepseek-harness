@@ -387,10 +387,17 @@ export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
   readonly deferCollapse: boolean
 }
 
+/** Timeline interval following one loaded Turn and preceding the next Turn's input. */
+export interface ChatTurnAfterOwnerProps {
+  readonly turn: TurnLocation
+  readonly nextTurn: TurnLocation | undefined
+  readonly first: boolean
+}
+
 /** Full props of the Chat-owned flow renderer. */
 export type ChatFlowSlotProps =
   PropsRuntime<'conversation.chat.flow'>
-  & PropsRenderSlots<'conversation.chat.node'>
+  & PropsRenderSlots<'conversation.chat.node' | 'conversation.chat.turn.after'>
   & PropsRenderFactories
   & PropsStore<ChatStore>
   & InjectFace<ChatFlowDataInjected>
@@ -399,7 +406,7 @@ export type ChatFlowSlotProps =
 /** Full Chat view props. */
 export type ChatViewSlotProps =
   PropsRuntime<'conversation.view'>
-  & PropsRenderSlots<'conversation.chat.flow' | 'conversation.chat.text-interaction' | 'conversation.chat.markdown.fence' | 'conversation.chat.aside'>
+  & PropsRenderSlots<'conversation.chat.flow' | 'conversation.chat.text-interaction' | 'conversation.chat.markdown.fence' | 'conversation.chat.aside' | 'conversation.chat.after'>
   & PropsStore<ChatStore>
   & InjectFace<ChatViewInjected>
   & PropsLocale<'chat'>
@@ -454,6 +461,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * element whose containing block is the layer.
      */
     'conversation.chat.aside': { kind: 'single'; scope: 'session' }
+
+    /** Session-owned content following the transcript inside its Markdown and scroll container. */
+    'conversation.chat.after': { kind: 'list'; scope: 'session' }
+
+    /** Feature content inside the shared scrollport, after the Turn's last visible node or group. */
+    'conversation.chat.turn.after': { kind: 'list'; scope: 'session'; owner: ChatTurnAfterOwnerProps }
 
     /** Ordered Chat rows and local echoes with viewport-bound visibility hooks. */
     'conversation.chat.flow': {

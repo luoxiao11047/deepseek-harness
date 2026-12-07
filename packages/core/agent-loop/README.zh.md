@@ -76,6 +76,13 @@ const handle = await ctx.agents.create({
 
 -----
 
+<a id="context-budgets"></a>
+### 上下文预算
+
+显式 Agent 上下文预算记录在请求配置旁，并在 LLM 准备时生效。Session 在首条含预算的记录前写入必读的 `context-budget/required` 事件；不支持该事件的读取器会拒绝此 Session。开始流式调用前，`agent/request-admission` 检查最终已记录请求，包括新接纳的输入、系统指令与工具。没有提供方处理准入时，默认拒绝显式预算。内置[压缩后端](../../compaction/compaction-basic/README.zh.md#context-budgets)提供 token 估算准入。被拒绝的请求不会发给模型；已经提交的输入与请求记录保留在 Session 中。
+
+请求头中的调用方显式输出上限会在恢复后保留；适配器默认输出上限重新解析。若会话在首个请求头写入前关闭，且预算仅依赖未记录的初始输出上限、模型又没有默认输出上限，冷恢复会以 `INVALID_CONTEXT_BUDGET` 拒绝；调用方必须重新配置输出保留量。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

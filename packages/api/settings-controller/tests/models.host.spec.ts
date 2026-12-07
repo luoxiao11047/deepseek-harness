@@ -86,6 +86,21 @@ async function bootConfigured(credentials: object) {
 }
 
 describe('models catalog', () => {
+  it('publishes exact provider capacities without changing them to an Agent-local budget', async () => {
+    const { ctx, models } = await boot()
+    ctx.llm.registerAdapter(['capacity'], new class extends CatalogAdapter {
+      override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        return Promise.resolve({ provider, id: model, name: model,
+          context: { contextWindow: 128000 }, defaultMaxTokens: 4096 })
+      }
+    }('Capacity', [{ provider: 'capacity', id: 'large', name: 'Large' }]))
+    try {
+      const catalog = await models.catalog()
+      expect(catalog.groups[0]?.models[0]?.context).toEqual({ contextWindow: 128000, defaultMaxTokens: 4096 })
+      expect(await models.catalog()).toEqual(catalog)
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('groups successful providers and isolates provider failures', async () => {
     const { ctx, models } = await boot()
     ctx.llm.registerAdapter(['deepseek-official'], new CatalogAdapter('DeepSeek', [

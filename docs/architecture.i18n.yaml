@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/architecture.md
 /deepseek-harness-architecture:
-  en: 20678ed3f962afba
-  zh: 87a2b81675d93346
+  en: 86098461337620c3
+  zh: 5e10e6c84a4f793d
 /deepseek-harness-architecture/cordis:
   en: da5060e577578ea7
   zh: 2e77d570e32d8938
@@ -24,8 +24,8 @@
   en: 8b87255d577187a5
   zh: 026be77a9f3db68e
 /deepseek-harness-architecture/turn-flow:
-  en: 6b652fe326aa22c9
-  zh: 63086cb99adb0fcc
+  en: 211897cde00921d3
+  zh: 82d3d56dd56142d8
 /deepseek-harness-architecture/session-log:
   en: b3b63d8fe7cab9fe
   zh: 3703fcf30b1639d0

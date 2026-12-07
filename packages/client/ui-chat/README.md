@@ -36,6 +36,10 @@ File-mention providers receive the viewed Session ID with the closing-turn owner
 
 Image drag actions arrive through the image entry’s inject face from [ui-file-drag](../ui-file-drag/README.md).
 
+The session-scoped `conversation.chat.after` list slot lets plugins render content after the main Chat flow, inside its Markdown navigation delegate. Contributors provide their own data and controls without adding model inputs.
+
+The session-scoped `conversation.chat.turn.after` list slot places feature content after a loaded turn's last visible node or process group and before the next turn's input. Its owner data contains the current `turn`, optional `nextTurn`, and `first`, which identifies the first loaded turn. Contributions share the transcript's scrollport and Markdown navigation delegate; they supply their own read models without copying Session events or adding model inputs.
+
 Sent generic-file attachments retain the draft's [file-card radius](../../../docs/ui-radius.md#radius-scale).
 
 `ChatView` supplies file and HTTP(S) navigation through the existing `MarkdownDelegateProvider` around its node list, passing `requestOpenFile`, `openExternalLink`, and `fileImages` directly. Its file opener retains Chat's failure feedback and retry handling. Assistant Markdown file links open in the right Sidebar after the message settles, including references to unmodified files. Relative paths resolve in the viewed Session's workspace; absolute paths retain the same Session's filesystem access. [Supported Markdown line references](../ui-primitives/README.md#rendering-agent-output) navigate to the first specified line and reuse an existing file tab. Missing files show the preview's error state.

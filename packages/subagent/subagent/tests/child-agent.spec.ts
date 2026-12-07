@@ -37,6 +37,52 @@ async function memoryContext(): Promise<Context> {
 }
 
 describe('child Agent options', () => {
+  it('clears an inherited output reservation only when the child explicitly requests the model default', async () => {
+    const ctx = await memoryContext()
+    const parent = await parentAgent(ctx)
+    expect(resolveChildAgentOptions(parent, undefined, 1).maxTokens).toBe(512)
+    expect(resolveChildAgentOptions(parent, { maxTokens: undefined }, 1).maxTokens).toBeUndefined()
+    expect(resolveChildAgentOptions(parent, { maxTokens: 256 }, 1).maxTokens).toBe(256)
+    expect(parent.options.maxTokens).toBe(512)
+  })
+
+  it('keeps a parent explicit output clear when delegating again from an inherited request header', async () => {
+    const ctx = await memoryContext()
+    const parent = await parentAgent(ctx)
+    parent.options.maxTokens = undefined
+    parent.session.append('request/header', { reason: 'initial', header: {
+      config: { provider: 'parent-provider', model: 'parent-model', maxTokens: 65536 },
+    } })
+    parent.model.select({ provider: 'parent-provider', model: 'parent-model', contextBudget: { contextWindow: 32000 } })
+    const child = resolveChildAgentOptions(parent, undefined, 1)
+    expect(child.maxTokens).toBeUndefined()
+    expect(child.contextBudget).toEqual({ contextWindow: 32000 })
+  })
+
+  it('inherits a resumed parent output reservation for its private budget', async () => {
+    const ctx = await memoryContext()
+    const parent = await parentAgent(ctx)
+    delete parent.options.maxTokens
+    parent.session.append('request/header', { reason: 'initial', header: {
+      config: { provider: 'parent-provider', model: 'parent-model', maxTokens: 2048 },
+    } })
+    expect(resolveChildAgentOptions(parent, undefined, 1).maxTokens).toBe(2048)
+  })
+
+  it('inherits the live context budget and preserves it across route changes', async () => {
+    const ctx = await memoryContext()
+    const parent = await parentAgent(ctx)
+    const contextBudget = { contextWindow: 32000 }
+    parent.model.select({ provider: 'parent-provider', model: 'parent-model', contextBudget })
+    expect(resolveChildAgentOptions(parent, undefined, 1).contextBudget).toEqual(contextBudget)
+    expect(resolveChildAgentOptions(parent, { model: 'child-model' }, 1).contextBudget).toEqual(contextBudget)
+    expect(resolveChildAgentOptions(parent, { contextBudget: { contextWindow: 16000 } }, 1).contextBudget)
+      .toEqual({ contextWindow: 16000 })
+    parent.options.contextBudget = contextBudget
+    parent.model.select({ provider: 'parent-provider', model: 'parent-model' })
+    expect(resolveChildAgentOptions(parent, undefined, 1).contextBudget).toBeUndefined()
+  })
+
   it('inherits the parent effort when no route is supplied', async () => {
     const ctx = await memoryContext()
     expect(resolveChildAgentOptions(await parentAgent(ctx), undefined, 1)).toEqual({

@@ -271,6 +271,8 @@ interface SubagentSelectModelRequest {
   readonly model: string
   /** Omission clears an explicit effort and uses the selected model's default. */
   readonly reasoningEffort?: string
+  /** Agent-local context capacity; omission uses the model's declared capacity. */
+  readonly contextBudget?: ModelSelection['contextBudget']
 }
 ```
 

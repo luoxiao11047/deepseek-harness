@@ -24,6 +24,7 @@ export function canonicalHeader(header: EpochHeader): EpochHeader {
   const adapterDefaults = header.adapterDefaults
   return {
     config: header.config,
+    ...header.contextBudget === undefined ? {} : { contextBudget: header.contextBudget },
     ...adapterDefaults?.reasoningEffort === true || adapterDefaults?.maxTokens === true
       ? { adapterDefaults }
       : {},
@@ -40,11 +41,12 @@ function sameSchema(a: ToolSchema, b: ToolSchema): boolean {
  * Field-wise equality over canonical headers. Tool schemas compare in order.
  * @param a - one canonical header.
  * @param b - the other.
- * @returns whether config, adapter defaults, and tools all match.
+ * @returns whether config, context budget, adapter defaults, and tools all match.
  */
 export function headerEquals(a: EpochHeader, b: EpochHeader): boolean {
   if (
-    !callConfigEquals(a.config, b.config)
+    a.contextBudget?.contextWindow !== b.contextBudget?.contextWindow
+    || !callConfigEquals(a.config, b.config)
     || a.adapterDefaults?.reasoningEffort !== b.adapterDefaults?.reasoningEffort
     || a.adapterDefaults?.maxTokens !== b.adapterDefaults?.maxTokens
   ) return false

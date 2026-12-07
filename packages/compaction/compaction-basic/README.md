@@ -99,6 +99,11 @@ Mount `dsh-compaction-tool-result-pruner` before this package to trim oversized 
 
 -----
 
+<a id="context-budgets"></a>
+### Context budgets
+
+An Agent's explicit context budget supplies the pressure calculation capacity in place of the model maximum. Lowering that budget on the same route also rechecks pressure. For explicit budgets, pressure headroom is capped at `floor((window − outputReservation) × (1 − thresholdRatio))`; the configured headroom remains its upper limit. Budget-only changes preserve the previous provider-usage measurement. The final `agent/request-admission` check measures the completed logged request against the selected capacity minus its output reservation, even with `auto: false`. Missing or failed estimation and an oversized final request reject before model streaming. Automatic compaction can still fail when the system prompt, tools or an indivisible history span cannot fit. Counts are estimates rather than an exact provider tokenizer guarantee; summary-model output limits remain separately configured.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

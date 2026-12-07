@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-team-workspace/README.md
+/:
+  en: ce699e5ed09eb033
+  zh: 1c0bae80c20924f0
+/deepseek-ai-dsh-client-ui-team-workspace:
+  en: 06cd4b6786e49bbb
+  zh: 46b81fd29228a076
+/deepseek-ai-dsh-client-ui-team-workspace/summary:
+  en: b095a038c91fa4c8
+  zh: 1fad489e0f57e706
+/deepseek-ai-dsh-client-ui-team-workspace/table-of-contents:
+  en: 122f0d41696980b1
+  zh: 7edab534f1b82f6c
+/deepseek-ai-dsh-client-ui-team-workspace/use-this-package:
+  en: ef512dda0d359024
+  zh: 2ee1c145bfde9112
+/deepseek-ai-dsh-client-ui-team-workspace/understand-the-implementation:
+  en: 0e427c7d533006c0
+  zh: 0fe1a39f3d125e86
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/requirements-review-decisions:
+  en: f2e6df7172576151
+  zh: b5ce84098d2fb17c
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/requirements-review-decisions/what-the-model-sees:
+  en: 118b75b71827926f
+  zh: c5ed530d3049db88
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/requirements-review-decisions/token-effect:
+  en: 25e681aedbda55f9
+  zh: 6242fa3f989473d9
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/requirements-review-decisions/kv-cache-effect:
+  en: bc6553db260b1b0e
+  zh: c74697e8fc7052a2
+/deepseek-ai-dsh-client-ui-team-workspace/known-limitations-and-deferred-work:
+  en: a61529868cb580fe
+  zh: 516300501e8b1ffe
+/deepseek-ai-dsh-client-ui-team-workspace/known-limitations-and-deferred-work/dev-note:
+  en: 6169619ed7f412bb
+  zh: 5aba6fad11967c2f

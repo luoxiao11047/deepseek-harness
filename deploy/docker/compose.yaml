@@ -1,0 +1,42 @@
+name: dsh-team
+services:
+  web:
+    image: ${DSH_IMAGE_NAME:?Set the release image through deploy.sh or release.env}
+    platform: linux/amd64
+    pull_policy: never
+    build:
+      context: .
+      args:
+        DSH_BASE_IMAGE: ${DSH_BASE_IMAGE:-debian:trixie-slim}
+        DSH_INSTALL_OS_PACKAGES: ${DSH_INSTALL_OS_PACKAGES:-0}
+    container_name: ${DSH_CONTAINER_NAME:-dsh-team}
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${DSH_WEB_HOST_PORT:-3080}:3080"
+    environment:
+      HOME: /data
+      DSH_HOME: /data/dsh
+      XDG_CACHE_HOME: /data/cache
+      NARB_DISABLE_NATIVE_CACHE: "1"
+      DSH_WEB_PUBLIC_URL: ${DSH_WEB_PUBLIC_URL:-https://shukei.cn/dsh/}
+      DSH_WEB_TRUSTED_HOST: ${DSH_WEB_TRUSTED_HOST:-shukei.cn}
+      DSH_WEB_HOST_PORT: ${DSH_WEB_HOST_PORT:-3080}
+    volumes:
+      - ${DSH_STATE_DIR:-/var/lib/dsh-team-docker}:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=48m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 300m
+    memswap_limit: 512m
+    cpus: 0.75
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

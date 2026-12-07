@@ -112,6 +112,18 @@ interface TeamProjection {
 }
 ```
 
+## Role workspace
+
+The Web bundle also mounts [`teamWorkspace`](../../packages/team/team-workspace/README.md). `TeamMemberId` identifies a manually configured member independently of the member's free-text role. `TeamMemberConfig` contains the name, role, instructions and initial `ModelSelection`, with optional `description`, `enabled` and `capabilities`. Missing member `enabled` means true. `TeamWorkspaceMember.sessionId` reserves the continuable conversation identity on first dispatch; `started` becomes true when the parent catalog confirms actual creation. Waiting members remain editable and have no conversation link before creation. `TeamWorkspaceView` publishes `enabled`, a compare-and-set `revision`, `members`, the current `review` and any rejected-record `failure` through `SessionProjectionMap.teamWorkspace`.
+
+`MemberCapabilities` contains `skills` and `mcp` lists. A `MemberSkill` stores `name`, `description`, `enabled` and relative-path/base64 `files`. A `MemberMcp` stores `name`, `enabled`, `transport`, `command`, `args`, `env`, `cwd`, `url`, `headers` and `timeoutMs`; `env` and `headers` contain JSON-encoded string maps. Credential references remain unexpanded in these definitions. The [member resource reference](../../packages/team/team-workspace/README.md#member-resources) owns validation limits and configuration guidance.
+
+The required `workspace-team/capabilities` event carries `memberId` and `capabilities`. The root writes it before a roster containing the additional member fields; a new child writes it before execution. Accepted child resources are keyed by Session identity in the `team_member_capabilities` storage domain. Existing child Sessions retain their accepted snapshot. Older readers that do not know the event reject the Session. Runtime assembly uses the serial `agent/created` event and member context without replacing inherited shared capabilities.
+
+`ConfigureTeamRequest` replaces the roster at `expectedRevision`. `RequestTeamReview` supplies the proposed requirements and workspace revision. `DecideTeamReview` contains both the workspace and review revisions, an `approve` or `request_changes` decision, and optional feedback. `TeamReview.status` is `pending`, `approved` or `changes-requested`; only the user Remote records a decision. `DispatchTeamRequest` identifies the member and idempotent request, describes the assignment and selects `planning` or `execution`; execution also requires the exact approved `reviewRevision`. Dependencies and advisory write scopes use the shared task board. `TeamDispatchReceipt` returns the request, member, child Session and task identities. An unresolved checkpoint exposes `TeamWorkspaceMember.recoveryRequestId`; the user supplies its request identity and current workspace revision through `ReleaseTeamAssignment` after inspecting the task and member conversation. Releasing retires that request without redelivering or deleting its history.
+
+`TeamHistoryRequest.before` and `.after` hold exclusive event offsets keyed by source Session. `TeamHistoryPage` returns newest-first `entries`, continuation `before`, observed `heads` and `hasMore`. Each `TeamActivityEntry` retains `sourceSessionId`, `seq`, `time`, a message/task/execution/review/assignment kind, bounded text and applicable sender, recipient, phase or execution state. The response inspects a configured event budget; Session observation owns log preparation. Open the member conversation for streamed assistant text, tool output and deliverables.
+
 ## Replay
 
 The `agentTeam` projection replays task records selected by `TeamId` and the Session’s own mode selections. Subagent discovery owns current tree membership and ignores inherited catalog authority. Session event `seq` and `time` own ordering and timing. Committed durable generations are preserved. The [package README](../../packages/team/agent-team/README.md) defines task operations and limits.
@@ -191,4 +203,98 @@ async updateTask(caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSi
 Types: [Agent](core.md)
 
 Source: [`packages/team/agent-team/src/index.ts`](../../packages/team/agent-team/src/index.ts)
+
+<a id="ctxteamworkspace--teamworkspaceservice"></a>
+
+### `ctx.teamWorkspace` — `TeamWorkspaceService`
+
+Root-owned role team. Human configuration and decisions are routed by authenticated Agent Remotes.
+
+```ts cordis-catalog
+/**
+ * Read the roster and exact review for the caller's team.
+ * @param agent - Live coordinator or member.
+ * @returns Detached workspace projection.
+ */
+getState(agent: Agent): TeamWorkspaceView
+
+/**
+ * Check whether the current member assignment permits execution against the current approved proposal.
+ * @param agent - Exact live member requesting a domain tool.
+ * @returns Whether this member has an authorized execution assignment.
+ */
+canExecute(agent: Agent): boolean
+
+/**
+ * Select execution schemas before the loop commits the inputs claimed for its next request.
+ * @param agent - Exact live member preparing a model step.
+ * @returns Whether the member may advertise domain tools for its queued assignment.
+ */
+canOfferExecutionTools(agent: Agent): boolean
+
+/**
+ * Replace the unstarted roster and save the Team mode.
+ * @param agent - User-authorized root Session.
+ * @param request - Roster and expected workspace revision.
+ * @param signal - Remote cancellation before publication.
+ * @returns Updated workspace.
+ */
+@Remote async configure( agent: Agent, request: ConfigureTeamRequest, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Submit a new proposal for user confirmation.
+ * @param agent - Live root coordinator.
+ * @param request - New content and expected revision.
+ * @param signal - Cancellation before publication.
+ * @returns Workspace containing the pending proposal.
+ */
+async requestReview( agent: Agent, request: RequestTeamReview, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Record a human decision and notify the coordinator.
+ * @param agent - User-authorized root Session.
+ * @param request - Displayed revision, decision and optional feedback.
+ * @param signal - Cancellation before publication.
+ * @returns Workspace after the decision.
+ */
+@Remote async decideReview( agent: Agent, request: DecideTeamReview, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Retire an ambiguous request after the user checks the task board and member conversation.
+ * @param agent - User-authorized coordinator Session.
+ * @param request - Displayed workspace revision and request identity.
+ * @param signal - Cancellation before saving the acknowledgement.
+ * @returns Workspace ready to accept a new request identity for this member.
+ */
+@Remote async releaseAssignment( agent: Agent, request: ReleaseTeamAssignment, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
+
+/**
+ * Interrupt the coordinator and its manually configured members without deleting their assignments.
+ * @param agent - User-authorized root coordinator.
+ * @param signal - Cancellation before issuing the interrupt.
+ */
+@Remote async stop(agent: Agent, signal?: AbortSignal): Promise<void>
+
+/**
+ * Read bounded real event windows from the coordinator and its configured children.
+ * @param agent - User-authorized root Session.
+ * @param request - Exclusive per-source page offsets.
+ * @param signal - Cancellation during source observation.
+ * @returns Newest-first activity with stable source identity.
+ */
+@Remote async history(agent: Agent, request: TeamHistoryRequest, signal?: AbortSignal): Promise<TeamHistoryPage>
+
+/**
+ * Deliver a planning or approved execution assignment exactly once per request identity.
+ * @param agent - Exact live coordinator.
+ * @param request - Member assignment, idempotency identity and applicable approved revision.
+ * @param signal - Cancellation before cross-Session delivery.
+ * @returns Accepted assignment and child Session identities.
+ */
+async dispatch( agent: Agent, request: DispatchTeamRequest, signal?: AbortSignal, ): Promise<TeamDispatchReceipt>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/team/team-workspace/src/index.ts`](../../packages/team/team-workspace/src/index.ts)
 <!-- END GENERATED cordis-surface -->

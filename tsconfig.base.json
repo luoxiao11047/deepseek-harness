@@ -28,6 +28,9 @@
     // not declaration path aliases, keep each package/vendor source compiled
     // under its own tsconfig boundary.
     "paths": {
+      "@deepseek-ai/dsh-team-workspace/capabilities": ["./packages/team/team-workspace/src/capabilities.ts"],
+      "@deepseek-ai/dsh-team-workspace/types": ["./packages/team/team-workspace/src/types.ts"],
+      "@deepseek-ai/dsh-team-workspace/skill-bundle": ["./packages/team/team-workspace/src/skill-bundle.ts"],
       "@deepseek-ai/dsh-desktop-publisher/*": ["./apps/desktop-publisher/src/*"],
       "@deepseek-ai/dsh-client-script-realm": ["./packages/client/script-realm/src/index.ts"],
       "@deepseek-ai/dsh-client-script-realm/client": ["./packages/client/script-realm/src/client/index.ts"],
@@ -431,6 +434,8 @@
       "@deepseek-ai/dsh-client-ui-subagent": ["./packages/client/ui-subagent/src"],
       "@deepseek-ai/dsh-client-ui-agent-team": ["./packages/client/ui-agent-team/src"],
       "@deepseek-ai/dsh-client-ui-agent-team/client": ["./packages/client/ui-agent-team/src/client/index.ts"],
+      "@deepseek-ai/dsh-client-ui-team-workspace": ["./packages/client/ui-team-workspace/src"],
+      "@deepseek-ai/dsh-client-ui-team-workspace/client": ["./packages/client/ui-team-workspace/src/client/index.ts"],
       "@deepseek-ai/dsh-experimental-client-ui-stats": ["./packages/experimental/client-ui-stats/src"],
       "@deepseek-ai/dsh-experimental-client-ui-stats/client": ["./packages/experimental/client-ui-stats/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-settings-shell": ["./packages/client/ui-settings-shell/src"],
@@ -714,6 +719,7 @@
       "@deepseek-ai/dsh-subprocess-local": ["./packages/subprocess/subprocess-local/src"],
       "@deepseek-ai/dsh-subprocess-ssh": ["./packages/ssh/subprocess-ssh/src"],
       "@deepseek-ai/dsh-system-prompt": ["./packages/core/system-prompt/src"],
+      "@deepseek-ai/dsh-team-workspace": ["./packages/team/team-workspace/src"],
       "@deepseek-ai/dsh-tencent-docs": ["./packages/connector/tencent-docs/src"],
       "@deepseek-ai/dsh-tencent-meeting": ["./packages/connector/tencent-meeting/src"],
       "@deepseek-ai/dsh-terminal": ["./packages/terminal/terminal/src"],
@@ -749,6 +755,7 @@
       "@deepseek-ai/dsh-tool-str-replace-editor": ["./packages/fs/tool-str-replace-editor/src"],
       "@deepseek-ai/dsh-tool-subagent": ["./packages/subagent/tool-subagent/src"],
       "@deepseek-ai/dsh-tool-subagent-control": ["./packages/subagent/tool-subagent-control/src"],
+      "@deepseek-ai/dsh-tool-team-workspace": ["./packages/team/tool-team-workspace/src"],
       "@deepseek-ai/dsh-tool-terminal": ["./packages/experimental/tool-terminal/src"],
       "@deepseek-ai/dsh-tool-todo": ["./packages/todo/tool-todo/src"],
       "@deepseek-ai/dsh-tool-web": ["./packages/web/tool-web/src"],

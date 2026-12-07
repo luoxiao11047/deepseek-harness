@@ -6,7 +6,8 @@ import type { Model, AgentOptions, PreStepDecision } from './runtime-types.ts'
 import type { ModelSelection } from './types.ts'
 import { boundContextSummary, createUserMessage, type ContextFormed } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
+import { markContextBudgetRequired } from '@deepseek-ai/dsh-session'
+import type { ContextBudget, ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
 import type { Session, EpochHeader } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { z } from 'zod'
@@ -28,10 +29,17 @@ export interface ModelSelectionProjectionState {
  * @param provider - provider route.
  * @param model - provider-owned model id.
  * @param reasoningEffort - explicit effort; omission follows adapter defaults.
+ * @param contextBudget - explicit local total capacity; omission follows model capacity.
  * @returns a detached selection.
  */
-function toSelection(provider: string, model: string, reasoningEffort: ReasoningEffortId | undefined): ModelSelection {
-  return { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort } }
+function toSelection(
+  provider: string, model: string, reasoningEffort: ReasoningEffortId | undefined, contextBudget?: ContextBudget,
+): ModelSelection {
+  return {
+    provider, model,
+    ...reasoningEffort === undefined ? {} : { reasoningEffort },
+    ...contextBudget === undefined ? {} : { contextBudget: { ...contextBudget } },
+  }
 }
 
 /**
@@ -52,18 +60,22 @@ function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
  */
 function sameModelSelection(left: ModelSelection | null, right: ModelSelection | null): boolean {
   return left === right || (left !== null && right !== null
-    && sameRoute(left, right) && left.reasoningEffort === right.reasoningEffort)
+    && sameRoute(left, right) && left.reasoningEffort === right.reasoningEffort
+    && left.contextBudget?.contextWindow === right.contextBudget?.contextWindow)
 }
 
 /** Selection a recorded request used, omitting an effort the adapter defaulted. */
-function selectionOfHeader({ config, adapterDefaults }: EpochHeader): ModelSelection {
-  return toSelection(config.provider, config.model, adapterDefaults?.reasoningEffort === true ? undefined : config.reasoningEffort)
+function selectionOfHeader({ config, adapterDefaults, contextBudget }: EpochHeader): ModelSelection {
+  return toSelection(
+    config.provider, config.model, adapterDefaults?.reasoningEffort === true ? undefined : config.reasoningEffort, contextBudget,
+  )
 }
 
 const selectionSchema = z.object({
   provider: z.string().min(1),
   model: z.string().min(1),
   reasoningEffort: z.string().min(1).transform(brandString<ReasoningEffortId>).exactOptional(),
+  contextBudget: z.object({ contextWindow: z.number().int().positive() }).exactOptional(),
 }).nullable()
 
 /**
@@ -72,7 +84,7 @@ const selectionSchema = z.object({
  */
 export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'modelSelection', ModelSelectionProjectionState>> = {
   key: 'modelSelection',
-  stateVersion: 3,
+  stateVersion: 4,
   stateSchema: z.object({ lastUsed: selectionSchema, pending: selectionSchema }),
   init: () => ({ lastUsed: null, pending: null }),
   apply: (state, event) => {
@@ -105,14 +117,15 @@ export class AgentModel implements Model {
 
   current(): Readonly<ModelSelection> | undefined {
     const recorded = this.recordedSelection()
-    if (recorded !== null) return { ...recorded }
-    const { provider, model, reasoningEffort } = this.options
-    return provider && model ? toSelection(provider, model, reasoningEffort) : undefined
+    if (recorded !== null) return toSelection(recorded.provider, recorded.model, recorded.reasoningEffort, recorded.contextBudget)
+    const { provider, model, reasoningEffort, contextBudget } = this.options
+    return provider && model ? toSelection(provider, model, reasoningEffort, contextBudget) : undefined
   }
 
   select(selection: Readonly<ModelSelection>): void {
     if (sameModelSelection(this.recordedSelection(), selection)) return
-    this.session.append('model/selection', toSelection(selection.provider, selection.model, selection.reasoningEffort))
+    if (selection.contextBudget !== undefined) markContextBudgetRequired(this.session)
+    this.session.append('model/selection', toSelection(selection.provider, selection.model, selection.reasoningEffort, selection.contextBudget))
   }
 
   private recordedSelection(): ModelSelection | null {

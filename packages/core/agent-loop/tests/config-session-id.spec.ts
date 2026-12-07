@@ -497,9 +497,11 @@ describe('config-driven session id', () => {
   })
 
   it.each([
-    { label: 'preserves the recorded effort on the same configured route', route: { provider: 'mock', model: 'mock' }, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'high' }, appended: 0 },
-    { label: 'applies an explicit configured effort', route: { provider: 'mock', model: 'mock', reasoningEffort: brandString<ReasoningEffortId>('low') }, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'low' }, appended: 1 },
-    { label: 'keeps the recorded choice without a configured route', route: {}, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'high' }, appended: 0 },
+    { label: 'preserves the recorded effort on the same configured route', route: { provider: 'mock', model: 'mock' }, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'high', contextBudget: { contextWindow: 4096 } }, appended: 0 },
+    { label: 'applies an explicit configured effort', route: { provider: 'mock', model: 'mock', reasoningEffort: brandString<ReasoningEffortId>('low') }, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'low', contextBudget: { contextWindow: 4096 } }, appended: 1 },
+    { label: 'keeps the recorded choice without a configured route', route: {}, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'high', contextBudget: { contextWindow: 4096 } }, appended: 0 },
+    { label: 'applies an explicit context budget', route: { provider: 'mock', model: 'mock', contextBudget: { contextWindow: 2048 } }, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'high', contextBudget: { contextWindow: 2048 } }, appended: 1 },
+    { label: 'clears a context budget with explicit undefined', route: { provider: 'mock', model: 'mock', contextBudget: undefined }, expected: { provider: 'mock', model: 'mock', reasoningEffort: 'high' }, appended: 1 },
   ])('config-driven resume $label', async ({ route, expected, appended }) => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-cfg-resume-route-'))
     dirs.push(root)
@@ -510,7 +512,7 @@ describe('config-driven session id', () => {
     const h1 = await ctx1.agents.create({ sessionId: brandString<SessionId>('sticky-route'), agentOptions: { provider: 'mock', model: 'mock' } })
     h1.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'remember me' }], source: { kind: 'user' } }))
     await waitForIdle(ctx1, h1.agent)
-    h1.agent.model.select({ provider: 'mock', model: 'mock', reasoningEffort: brandString<ReasoningEffortId>('high') })
+    h1.agent.model.select({ provider: 'mock', model: 'mock', reasoningEffort: brandString<ReasoningEffortId>('high'), contextBudget: { contextWindow: 4096 } })
     await h1.dispose()
     await ctx1.fiber.dispose()
 

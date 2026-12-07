@@ -1746,3 +1746,46 @@ it('delegates image coordinate projections and preserves images for adapters wit
     expect(() => ctx.llm.imageRequestTarget('absent', 'vision', image)).toThrow()
   } finally { await ctx.fiber.dispose() }
 })
+
+describe('Agent-local context budget preparation', () => {
+  it('keeps separately prepared budgets out of provider controls and catalog metadata', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const adapter = new CatalogAdapter({ id: 'route', name: 'Route' }, [], { model: { contextWindow: 8192 } }, {}, { model: 1024 })
+    ctx.llm.registerAdapter(['route'], adapter)
+    try {
+      const first = await ctx.llm.prepareCall({ provider: 'route', model: 'model' }, undefined, undefined, { contextWindow: 2048 })
+      const second = await ctx.llm.prepareCall({ provider: 'route', model: 'model' }, undefined, undefined, { contextWindow: 4096 })
+      expect(first.context).toEqual({ contextWindow: 2048 })
+      expect(second.context).toEqual({ contextWindow: 4096 })
+      expect(first.config).not.toHaveProperty('contextBudget')
+      expect((await ctx.llm.resolveModelInfo('route', 'model')).context).toEqual({ contextWindow: 8192 })
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it.each([0, 1.5, 8193, 1024])('rejects unusable explicit budget %s before dispatch', async (contextWindow) => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.registerAdapter(['route'], new CatalogAdapter({ id: 'route', name: 'Route' }, [], { model: { contextWindow: 8192 } }, {}, { model: 1024 }))
+    try {
+      await expect(ctx.llm.prepareCall({ provider: 'route', model: 'model' }, undefined, undefined, { contextWindow }))
+        .rejects.toMatchObject({ code: 'INVALID_CONTEXT_BUDGET' })
+    } finally { await ctx.fiber.dispose() }
+  })
+})
+
+it.each(['unknown-capacity', 'unknown-output'] as const)('rejects explicit budgets with %s', async (missing) => {
+  const ctx = new Context()
+  await ctx.plugin(LlmRuntime)
+  const adapter = new RecordingAdapter(SCRIPT)
+  adapter.resolveModel = async (provider, model) => ({
+    provider, id: model, name: model,
+    ...missing === 'unknown-capacity' ? { defaultMaxTokens: 128 } : { context: { contextWindow: 4096 } },
+  })
+  ctx.llm.registerAdapter(['route'], adapter)
+  try {
+    await expect(ctx.llm.prepareCall({ provider: 'route', model: 'model' }, undefined, undefined, { contextWindow: 2048 }))
+      .rejects.toMatchObject({ code: 'INVALID_CONTEXT_BUDGET' })
+    expect(adapter.lastOptions).toBeUndefined()
+  } finally { await ctx.fiber.dispose() }
+})

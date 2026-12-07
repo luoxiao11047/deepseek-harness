@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for 2026-12-07-staged-team-delivery.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-12-07-staged-team-delivery.md
+/staged-team-delivery-implementation-plan:
+  en: 3b83022470720f34
+  zh: 17bb04171916cf33
+/staged-team-delivery-implementation-plan/global-constraints:
+  en: 0e67ecacbcc10574
+  zh: f765ed9186369e66
+/staged-team-delivery-implementation-plan/review-focus:
+  en: e3088d3db10b99f6
+  zh: aff90e7d9754e34d
+/staged-team-delivery-implementation-plan/tasks:
+  en: fd67d489c7528e07
+  zh: e5af375dd4a7eee0
+/staged-team-delivery-implementation-plan/tasks/1-stage-data-projection-and-operation-enforcement:
+  en: 28f8f65629776ee9
+  zh: 80a89f03f86088ab
+/staged-team-delivery-implementation-plan/tasks/2-inline-artifact-preview:
+  en: 856b3c0fb400be9c
+  zh: 740a3d10cd8b6c83
+/staged-team-delivery-implementation-plan/tasks/3-main-panel-dialogue-and-staged-review-ui:
+  en: 010cc49cf517e34b
+  zh: de204826a82a3032
+/staged-team-delivery-implementation-plan/tasks/4-model-facing-coordination-and-integration-records:
+  en: 2a6166ea2048bbad
+  zh: c1443ced1dcf7a85
+/staged-team-delivery-implementation-plan/tasks/5-review-and-local-verification:
+  en: 960278a679c6b042
+  zh: b706116b2fcc1f4f

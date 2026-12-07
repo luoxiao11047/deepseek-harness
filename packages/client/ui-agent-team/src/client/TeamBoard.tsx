@@ -1,13 +1,14 @@
 /** Shared tasks section of the Session panel: the task rows and the progress beside the section title. */
-import { useCallback, useMemo, useState } from 'react'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { useCallback, useId, useMemo, useState } from 'react'
 import type { TeamProjection, TeamTaskView, TeamTaskId } from '@deepseek-ai/dsh-agent-team/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import {
   HoverCard, HoverCardGroup, IconChevronDownOutlineRegular,
   StateDot, Tooltip, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { PropsLocale, PropsRenderFactories, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {
+  FactoryComponentPropsOf, PropsLocale, PropsRenderFactories, PropsRuntime, PropsStore,
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { NS, type TeamKey } from './locales.ts'
@@ -16,7 +17,7 @@ import css from './TeamBoard.module.css'
 
 /** Full props of the shared tasks section body. */
 export type TeamBoardProps =
-  PropsRuntime<'conversation.session.panel.section'>
+  Pick<PropsRuntime<'conversation.session.panel.section'>, 'useProjection' | 'sessionId'>
   & PropsRenderFactories
   & PropsStore<ReturnType<typeof createTeamBoardStore>>
   & PropsLocale<typeof NS>
@@ -30,7 +31,7 @@ const NO_TASKS: readonly VisibleTask[] = []
 
 /** Full props of the progress beside the section title. */
 export type TeamProgressProps =
-  PropsRuntime<'conversation.session.panel.section.actions'> & PropsLocale<typeof NS>
+  Pick<PropsRuntime<'conversation.session.panel.section.actions'>, 'useProjection'> & PropsLocale<typeof NS>
 
 const statusKeys = {
   pending: 'status.pending', in_progress: 'status.in_progress', completed: 'status.completed',
@@ -71,16 +72,15 @@ function progressLabel(tasks: readonly VisibleTask[], t: TeamBoardProps['t']): s
   ].join('\u2002·\u2002')
 }
 
-function TaskRow({ task, rootId, expanded, onToggleTask, renderFactorySlot, t }: Pick<TeamBoardProps, 'renderFactorySlot' | 't'> & {
+function TaskRow({ task, expanded, onToggleTask, renderFactorySlot, t }: Pick<TeamBoardProps, 'renderFactorySlot' | 't'> & {
   task: VisibleTask
-  rootId: SessionId
   expanded: boolean
   onToggleTask: (id: TeamTaskId) => void
 }) {
   const toggle = useCallback((): void => { onToggleTask(task.id) }, [onToggleTask, task.id])
   const owner = task.ownerName ?? task.ownerId ?? t('unowned')
   const blocked = task.status === 'pending' && !task.ready
-  const detailsId = `team-task-${rootId}-${task.id}`
+  const detailsId = useId()
   const state = blocked ? 'warning' : dotStates[task.status]
   const status = blocked ? t('blocked') : t(statusKeys[task.status])
   // An expanded row already shows its details, so its hover card stays closed.
@@ -134,7 +134,7 @@ function TaskRow({ task, rootId, expanded, onToggleTask, renderFactorySlot, t }:
  * @param props - Session values, the `agentTeam` projection, the fold store, and copy.
  * @returns the task list with any board failure, or null with neither.
  */
-export function TeamBoard({ sessionId, useProjection, useStore, actions, renderFactorySlot, t }: TeamBoardProps) {
+export function TeamBoard({ useProjection, useStore, actions, renderFactorySlot, t }: TeamBoardProps) {
   const team = useProjection('agentTeam')
   const unfolded = useStore(state => state.unfolded)
   const [expandedTaskId, setExpandedTaskId] = useState<TeamTaskId | null>(null)
@@ -159,7 +159,7 @@ export function TeamBoard({ sessionId, useProjection, useStore, actions, renderF
           <ul className={css.tasks}>
             {tasks.map(task => (
               <TaskRow
-                key={task.id} task={task} rootId={sessionId}
+                key={task.id} task={task}
                 expanded={expandedTaskId === task.id}
                 onToggleTask={toggleTask}
                 renderFactorySlot={renderFactorySlot}
@@ -176,6 +176,24 @@ export function TeamBoard({ sessionId, useProjection, useStore, actions, renderF
         onToggle: () => { actions.unfoldedSet(!unfolded) },
       })}
     </div>
+  )
+}
+
+/**
+ * Render the shared task board inside a dedicated view, including its empty state.
+ * @param props - current Session projection, fold store, and locale.
+ * @returns the board and its progress.
+ */
+export const TeamBoardView = (props: FactoryComponentPropsOf<'agentTeam.board'>) => {
+  const team = props.useProjection('agentTeam')
+  if (team === undefined) return <span role="status">{props.t('loading')}</span>
+  if (!team.enabled) return <span>{props.t('unavailable')}</span>
+  if (team.failure === undefined && !team.tasks.some(task => task.status !== 'deleted')) return <span>{props.t('empty')}</span>
+  return (
+    <>
+      <TeamProgress useProjection={props.useProjection} t={props.t} />
+      <TeamBoard {...props} />
+    </>
   )
 }
 

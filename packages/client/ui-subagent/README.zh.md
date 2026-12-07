@@ -61,6 +61,8 @@ kind: "package-reference"
 
 [子代理运行时](../../subagent/subagent/README.zh.md)负责 continuation 与中断；[对话参考](../ui-conversation/README.zh.md)说明编辑器行为。
 
+Client 插件可调用 `ctx.uiSubagent.openConversationAside(target)` 在右侧边栏打开完整对话。根对话传入 Session ID，子对话传入包含直接父级的地址。
+
 ### 目录派生
 
 「子智能体」分栏、其进度控件与面包屑切换器通过标准 `useSessions` 钩子，仅从 `projectionsBySession` 读取 `subagentCatalog`。Session 对象层将列表缓存提示、显式读取和 Host 全局 control 流合并到这些共享值；实时帧更新已加载层级，无需逐树订阅。活动状态优先使用统一 UI status，缺少时使用 Session 摘要；摘要还提供标题与用量。显示分栏、渲染与悬停仅使用本地投影，不会请求缺失目录。尚未读取的空切换器菜单显示“尚未加载子智能体”；仅请求进行中显示加载提示。缺失或显式为空的目录没有展开箭头；后续共享投影包含下级时才显示箭头。读取失败后需要显式重试。需要迁移的行保留打开历史的操作，不显示格式提示，也不展开下级；打开 Session 后，历史与 control 投影提供其目录。外部行始终为叶子，不加载子 Session。

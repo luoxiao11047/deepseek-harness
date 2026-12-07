@@ -16,7 +16,7 @@ import { queryCommandImages, queryContent } from './query-content.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import { admitEncodedImages, type EncodedImageAttachment, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { createUserMessage, type ReasoningEffortId, type ContentBlock, type LlmRuntime } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, resolveContextBudget, type ContextBudget, type ReasoningEffortId, type ContentBlock, type LlmRuntime } from '@deepseek-ai/dsh-llm'
 import type { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { canonicalClientTimeZone } from '@deepseek-ai/dsh-util-time'
 import type {} from '@deepseek-ai/dsh-working-directory'
@@ -145,6 +145,7 @@ export class HarnessSdkJsonRpcServer {
   private model = 'deepseek-official'
   private reasoningEffort: ReasoningEffortId | undefined
   private maxTokens: number | undefined
+  private contextBudget: ContextBudget | undefined
   private llmFiber: { dispose(): Promise<void> } | undefined
   private authFiber: { dispose(): Promise<void> } | undefined
   private readonly sessions = new Map<string, SessionRecord>()
@@ -295,6 +296,19 @@ export class HarnessSdkJsonRpcServer {
       && (!Number.isSafeInteger(params.maxTokens) || params.maxTokens <= 0)) {
       throw new TypeError('initialize maxTokens must be a positive safe integer')
     }
+    const requestedBudget: unknown = params.contextBudget
+    let contextBudget: ContextBudget | undefined
+    if (requestedBudget !== undefined) {
+      if (requestedBudget === null || typeof requestedBudget !== 'object' || Array.isArray(requestedBudget)
+        || Object.keys(requestedBudget).some(key => key !== 'contextWindow') || !('contextWindow' in requestedBudget)) {
+        throw new TypeError('initialize contextBudget must contain only contextWindow')
+      }
+      const { contextWindow } = requestedBudget
+      if (typeof contextWindow !== 'number' || !Number.isSafeInteger(contextWindow) || contextWindow <= 0) {
+        throw new TypeError('initialize contextBudget.contextWindow must be a positive safe integer')
+      }
+      contextBudget = { contextWindow }
+    }
     const cwd = resolve(params.cwd)
     const provider = params.provider
     const model = params.model
@@ -317,18 +331,22 @@ export class HarnessSdkJsonRpcServer {
     }
     // Adapter presence was read from this service above; a successful fallback mount also requires it.
     const llm = this.ctx.get('llm') as LlmRuntime
-    await llm.resolveCallConfig({
+    const config = await llm.resolveCallConfig({
       provider,
       model,
       ...reasoningEffort === undefined ? {} : { reasoningEffort },
       ...params.maxTokens === undefined ? {} : { maxTokens: params.maxTokens },
     })
+    if (contextBudget !== undefined) {
+      resolveContextBudget(config, await llm.resolveModelInfo(provider, model), contextBudget)
+    }
     await this.awaitStartup()
     this.cwd = cwd
     this.provider = provider
     this.model = model
     this.reasoningEffort = reasoningEffort
     this.maxTokens = params.maxTokens
+    this.contextBudget = contextBudget
     this.approvalRequests = params.approvalRequests === true
     this.userQuestions.enabled = params.capabilities?.userQuestions === true
     this.initialized = true
@@ -723,6 +741,7 @@ export class HarnessSdkJsonRpcServer {
       model: this.model,
       ...this.reasoningEffort === undefined ? {} : { reasoningEffort: this.reasoningEffort },
       ...this.maxTokens === undefined ? {} : { maxTokens: this.maxTokens },
+      ...this.contextBudget === undefined ? {} : { contextBudget: { ...this.contextBudget } },
     }
     // The header records the canonical spelling of the configured directory; see SessionHeader.cwd.
     const fs = this.ctx.get('fs')
@@ -741,6 +760,11 @@ export class HarnessSdkJsonRpcServer {
           && previous.provider === selection.provider && previous.model === selection.model
           && previous.reasoningEffort !== undefined) {
           selection.reasoningEffort = previous.reasoningEffort
+        }
+        if (selection.contextBudget === undefined && previous !== undefined
+          && previous.provider === selection.provider && previous.model === selection.model
+          && previous.contextBudget !== undefined) {
+          selection.contextBudget = { ...previous.contextBudget }
         }
         agent.model.select(selection)
       },

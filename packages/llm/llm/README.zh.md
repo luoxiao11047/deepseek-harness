@@ -100,6 +100,11 @@ const configure = (maxTokens: number): ConfigureCall =>
 
 -----
 
+<a id="context-budgets"></a>
+### 上下文预算
+
+`ContextBudget { contextWindow }` 设置单个 Agent 的容量，不修改模型目录。`prepareCall(config, signal?, configure?, contextBudget?)` 通过独立参数接收预算，与 `LlmCallConfig` 分离；所选预算和有效容量均不作为提供方生成参数发送。`resolveContextBudget()` 要求预算为正安全整数、模型容量已知、预算不超过容量，且已知的正输出保留量小于预算。准备后的调用提供有效上下文，供请求记录与压缩使用。省略预算时保留模型声明的上下文。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

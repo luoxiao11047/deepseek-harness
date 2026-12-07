@@ -43,6 +43,10 @@ async function buildModelCatalog(ctx: Context): Promise<ModelCatalog> {
           name: model.name,
           ...(model.description === undefined ? {} : { description: model.description }),
           ...(reasoning === undefined ? {} : { reasoning }),
+          ...(resolved.context === undefined ? {} : { context: {
+            contextWindow: resolved.context.contextWindow,
+            ...(resolved.defaultMaxTokens === undefined ? {} : { defaultMaxTokens: resolved.defaultMaxTokens }),
+          } }),
           ...(model.badge === undefined ? {} : { badge: model.badge }),
         }
       }))

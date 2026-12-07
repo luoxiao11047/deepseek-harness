@@ -1,10 +1,12 @@
 # AGENTS.md
 
-DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
+DeepSeek Harness is an all-plugin Cordis harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
+
+**智能体能力修改：** 默认禁止修改智能体能力相关代码，包括执行循环、模型调用与路由、工具、技能、MCP、提示词与预设、权限与沙箱及多智能体调度协作等；不得通过配置、依赖或重构绕过。必须涉及时，先说明拟改文件、必要性、行为变化和风险，取得用户对具体方案的明确确认后再改；确认前仅继续不依赖该改动的工作，交付前核对最终差异。
 
 ## Coding standards
 
-**Read and follow [DSH Core Guidelines](docs/core-guidelines/README.md) when writing code.**
+**Follow [DSH Core Guidelines](docs/core-guidelines/README.md) when writing code.**
 
 Read [docs/defensive-patterns/README.md](docs/defensive-patterns/README.md) before changing a package surface, remote service, client component or state, conversation or Session behavior, or lifecycle, concurrency, subprocess, and teardown code.
 

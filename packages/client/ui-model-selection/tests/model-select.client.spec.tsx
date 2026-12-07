@@ -211,6 +211,20 @@ describe('ModelSelect catalog badges', () => {
 })
 
 describe('ModelSelect reasoning effort', () => {
+  it('retains the local context budget when changing reasoning effort', async () => {
+    const contextBudget = { contextWindow: 32000 }
+    const directory = createSnapshotStore(state({ current: { provider: 'deepseek-official',
+      model: 'deepseek-v4-flash', contextBudget } }))
+    const select = vi.fn(async () => ({ ok: true as const, value: undefined }))
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available
+      directory={directory} load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /推理等级/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Max/ }))
+    await waitFor(() => { expect(select).toHaveBeenCalledWith({ provider: 'deepseek-official',
+      model: 'deepseek-v4-flash', reasoningEffort: 'max', contextBudget }) })
+  })
+
   it('renders effort names without descriptions and submits the effort as part of the session selection', async () => {
     const directory = createSnapshotStore<ModelDirectoryState>(state())
     const select = vi.fn(async (selection: ModelSelection) => {

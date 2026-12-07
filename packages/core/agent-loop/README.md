@@ -76,6 +76,13 @@ Each step sends derived Session history and its visible tool schemas. System mes
 
 -----
 
+<a id="context-budgets"></a>
+### Context budgets
+
+An explicit Agent context budget is recorded beside the request configuration and applied during LLM preparation. Before the first budget-bearing record, the Session writes the required `context-budget/required` event; unsupported readers refuse that Session. Immediately before streaming, `agent/request-admission` checks the final logged request, including newly admitted input, system instructions and tools. Its fallback rejects explicit budgets when no provider handles admission. The shipped [compaction backend](../../compaction/compaction-basic/README.md#context-budgets) supplies estimated-token admission. A rejected request is not sent to the model; already committed input and request records remain in the Session.
+
+A caller-selected output cap in the request header survives restoration; adapter-defaulted output caps are resolved again. If a Session closes before its first request header and its budget relied only on an unrecorded initial output cap, with no model output default, cold resume rejects with `INVALID_CONTEXT_BUDGET`; the caller must configure the output reservation again.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

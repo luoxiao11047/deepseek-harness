@@ -79,6 +79,8 @@ Two entries over ONE per-session directory owned by `ModelDirectoryResolver` (`c
 
 Both entries subscribe to `modelSelection` updates on the Session control stream. A cold child's choice is recorded through a briefly restored child Agent, so every open Client receives it without another projection request. Disposal or reconnection invalidates pending selections.
 
+Session-scoped forms can render `model.selection.picker` with the Session's catalog. Root-scoped forms without an owning Session can render `model.selection.catalog-picker` with the Host's configured catalog. Both factories use the same menu and return the selected provider, model and available default reasoning effort through a callback. The form owns persistence of the choice.
+
 </details>
 
 -----

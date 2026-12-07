@@ -5,7 +5,7 @@ import type {
   ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
 } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/types'
+import type { ContextBudget, LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { TextBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId, SessionOrigin, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
 import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
@@ -83,6 +83,8 @@ export interface ModelSelection {
   readonly provider: string
   readonly model: string
   readonly reasoningEffort?: string
+  /** Agent-local context capacity; omission uses the selected model's capacity. */
+  readonly contextBudget?: ContextBudget
 }
 
 /** One client-requested mutation of a still-pending queue item. */

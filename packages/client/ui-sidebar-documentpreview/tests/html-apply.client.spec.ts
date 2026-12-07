@@ -37,6 +37,7 @@ describe('HTML registration', () => {
     const registry = new DocumentPreviewRegistry()
     const dictionaries = new Map<string, unknown>()
     const bodies = new Map<string, unknown>()
+    const factories = new Map<string, unknown>()
     const readRelated = vi.fn(async () => byteResult())
     ctx.provide('remote', { workspaceFiles: { readBytes: readRelated } } as never)
     const register = vi.fn((options: Registration, body: unknown) => {
@@ -44,7 +45,13 @@ describe('HTML registration', () => {
       return () => { bodies.delete(options.key) }
     })
     ctx.provide('documentPreviews', registry)
-    ctx.provide('slots', { inject: (_key: string, callback: () => () => void) => callback(), register } as never)
+    ctx.provide('slots', {
+      inject: (_key: string, callback: () => () => void) => callback(), register,
+      registerFactory: (options: { name: string }, body: unknown) => {
+        factories.set(options.name, body)
+        return () => { factories.delete(options.name) }
+      },
+    } as never)
     ctx.provide('locale', {
       bind: () => (key: keyof typeof en) => en[key],
       register: (name: string, value: unknown) => { dictionaries.set(name, value); return () => { dictionaries.delete(name) } },
@@ -72,6 +79,7 @@ describe('HTML registration', () => {
     await dispose()
     expect(registry.getSnapshot()).toEqual([])
     expect(bodies.size).toBe(0)
+    expect(factories.size).toBe(0)
     expect(dictionaries.size).toBe(0)
   })
 })

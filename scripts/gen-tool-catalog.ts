@@ -21,6 +21,9 @@ import SessionPersistence from '@deepseek-ai/dsh-session-persistence'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SqliteSessionQueryEngine from '@deepseek-ai/dsh-session-query-sqlite'
+import Storage from '@deepseek-ai/dsh-storage'
+import * as StorageSqlite from '@deepseek-ai/dsh-storage-sqlite'
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import GoalService from '@deepseek-ai/dsh-goal'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { projectToolSchema, RUN_CODE_NAME } from '@deepseek-ai/dsh-tools'
@@ -84,6 +87,8 @@ import BrowserUseRegistry from '@deepseek-ai/dsh-browser-use'
 import * as StagehandBrowserTools from '@deepseek-ai/dsh-experimental-browser-use-stagehand-native'
 import TeamService from '@deepseek-ai/dsh-agent-team'
 import * as ToolTeam from '@deepseek-ai/dsh-tool-agent-team'
+import TeamWorkspace from '@deepseek-ai/dsh-team-workspace'
+import * as ToolTeamWorkspace from '@deepseek-ai/dsh-tool-team-workspace'
 import * as ToolTodo from '@deepseek-ai/dsh-tool-todo'
 import type PluginManager from '@deepseek-ai/dsh-plugin-manager'
 import * as PluginManagerTools from '@deepseek-ai/dsh-plugin-manager/tools'
@@ -712,6 +717,28 @@ const TOOL_PACKAGES: ToolPackage[] = [
       'The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers\' `ctx.jobs.start()`.',
   },
   {
+    pkg: '@deepseek-ai/dsh-tool-team-workspace',
+    dir: 'tool-team-workspace',
+    source: 'packages/team/tool-team-workspace/src/index.ts',
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.teamWorkspace', 'ctx.subagents', 'an exact live configured participant'],
+    writes: ['tool/call', 'workspace-team/review', 'workspace-team/assignment', 'team/task', 'tool/result'],
+    async mount(ctx) {
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(AgentRegistry)
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(SubagentRuntime)
+      await ctx.plugin(CatalogSessionPersistence)
+      await ctx.plugin(SqliteSessionQueryEngine, { path: ':memory:' })
+      await ctx.plugin(Storage)
+      await ctx.plugin(StorageSqlite, { path: ':memory:' })
+      await ctx.plugin(StorageDomain, { backend: 'sqlite' })
+      await ctx.plugin(TeamService)
+      await ctx.plugin(TeamWorkspace)
+      await ctx.plugin(ToolTeamWorkspace, { coordinatorTools: [] })
+    },
+    note: 'The coordinator dispatches the configured roster and submits architecture diagrams, a prototype and final acceptance for separate user decisions. Staged execution requires the approved prototype and current delivery round.',
+  },
+  {
     pkg: '@deepseek-ai/dsh-tool-agent-team',
     dir: 'tool-agent-team',
     source: 'packages/team/tool-agent-team/src/index.ts',
@@ -860,7 +887,7 @@ export type ToolCatalog = CatalogPackage[]
  */
 export function assertManifestComplete(packages: ToolPackage[] = TOOL_PACKAGES, scanRoot: string = root): void {
   // Native execution owns no tool definitions; PTC contributes run_code.
-  const onDisk = globSync('packages/*/tool-*', { cwd: scanRoot })
+  const onDisk = globSync('packages/*/tool-*/package.json', { cwd: scanRoot }).map(path => dirname(path))
     .filter(path => basename(dirname(path)) !== 'test-support')
     .map(p => basename(p))
     .filter(dir => dir !== 'tool-registry-native').sort()

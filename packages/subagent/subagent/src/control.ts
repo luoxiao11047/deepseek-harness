@@ -25,6 +25,7 @@ const CONTROL_ID_SCHEMAS = {
     provider: z.string().min(1),
     model: z.string().min(1),
     reasoningEffort: z.string().min(1).optional(),
+    contextBudget: z.strictObject({ contextWindow: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).optional(),
   }),
 } as const
 

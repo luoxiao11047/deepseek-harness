@@ -79,6 +79,8 @@ composer 的 `ModelSelect` 与 `/model` 选项构建器共用[提供方排序](s
 
 两个入口都订阅 Session control 流上的 `modelSelection` 更新。冷态子代理的选择通过短暂恢复的子级 Agent 记录，因此每个已打开的 Client 都能收到，无需再次请求投影。释放或重连会使待完成的选择失效。
 
+会话作用域内的表单可渲染 `model.selection.picker`，使用会话的模型目录。没有所属会话的根作用域表单可渲染 `model.selection.catalog-picker`，使用 Host 配置的模型目录。两个工厂共用同一菜单，并通过回调返回所选提供方、模型和可用的默认推理等级。表单负责持久化选项。
+
 </details>
 
 -----

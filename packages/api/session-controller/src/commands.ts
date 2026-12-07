@@ -15,10 +15,10 @@ import type {
 import type { FileUploadReceiptId, StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import {
-  type ReasoningEffortId, createUserMessage, freezeMessage,
+  type ReasoningEffortId, createUserMessage, freezeMessage, resolveContextBudget,
 } from '@deepseek-ai/dsh-llm'
 import type { MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
-import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { explicitRequestMaxTokens, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionHeader, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { SessionTitleInvalidError } from '@deepseek-ai/dsh-session-title'
@@ -173,8 +173,17 @@ export class SessionCommandController {
           ...(request.reasoningEffort === undefined
             ? {}
             : { reasoningEffort: brandString<ReasoningEffortId>(request.reasoningEffort) }),
+          ...(request.contextBudget === undefined ? {} : { contextBudget: { ...request.contextBudget } }),
         }
-        await this.ctx.llm.resolveCallConfig(selected)
+        const { contextBudget, ...callConfig } = selected
+        const maxTokens = Object.hasOwn(agent.options, 'maxTokens')
+          ? agent.options.maxTokens : explicitRequestMaxTokens(agent.session.requestHeader())
+        const resolved = await this.ctx.llm.resolveCallConfig({ ...callConfig,
+          ...maxTokens === undefined ? {} : { maxTokens } })
+        if (contextBudget !== undefined) {
+          const info = await this.ctx.llm.resolveModelInfo(selected.provider, selected.model)
+          resolveContextBudget(resolved, info, contextBudget)
+        }
         agent.model.select(selected)
         void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
           this.ctx.logger.warn(

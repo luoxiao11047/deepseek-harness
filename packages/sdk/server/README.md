@@ -82,6 +82,8 @@ Stdout carries only JSON-RPC frames, so clients can parse every byte; diagnostic
 
 `session/wait` observes an existing SDK-owned session through managed descendant completion and any resulting root turns. It rejects unknown or retired roots, never creates a session, and responds after the root stays idle across the descendant check. Idle children with parked inbox messages remain resident but do not delay this response; later waking input can resume them. Session notifications emitted before completion precede the response on the stdio transport. A live Agent failure remains associated with that exact session until a later committed `turn/end` accounts for the outcome; otherwise the wait rejects, including when the failure preceded the wait request. Errors already represented by a terminal remain in Session events, and later successful activity clears an earlier live failure.
 
+`initialize.contextBudget` is validated with the shared LLM budget resolver before the server accepts the handshake. The detached local budget enters Agent options and request-header metadata; it does not alter the shared model definition or provider generation controls. A same-route resume keeps the saved budget when initialization omits it; an explicit initialized budget replaces it. See the [protocol budget requirements](../protocol/README.md#payload-semantics).
+
 <a id="native-user-questions"></a>
 ### Native user questions
 

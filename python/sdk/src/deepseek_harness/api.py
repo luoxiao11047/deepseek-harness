@@ -7,7 +7,7 @@ from typing import Callable, Literal
 
 from .client import HarnessClient, HarnessConfig, UserQuestionHandler
 from .errors import SdkProtocolError
-from .models import CommandExecution, JsonObject, Notification, ResumeSessionOptions
+from .models import CommandExecution, ContextBudget, JsonObject, Notification, ResumeSessionOptions
 
 
 @dataclass(slots=True)
@@ -25,6 +25,7 @@ class DeepSeekHarnessConfig:
     model: str = "deepseek-v4-flash"
     reasoning_effort: str | None = None
     max_tokens: int | None = None
+    context_budget: ContextBudget | None = None
     cwd: str | None = None
     runtime_cwd: str | None = None
     dsh_bin: str | None = None
@@ -164,6 +165,7 @@ class DeepSeekHarness:
             model=self.config.model,
             reasoning_effort=self.config.reasoning_effort,
             max_tokens=self.config.max_tokens,
+            context_budget=self.config.context_budget,
             approval_requests=self.config.approval_requests,
         )
         self._initialized = True

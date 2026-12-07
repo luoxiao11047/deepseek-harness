@@ -578,8 +578,18 @@ interface LlmModelInfo {
 
 Correctness-sensitive metadata is resolved separately from the advisory catalog and is owned by the adapter serving the exact route. Context capacity, adapter call defaults, reasoning choices, and the system prompt update mode share one exact-model result so consumers do not repeat authoritative model resolution. `SystemPromptUpdate` has the single value `'in-history'`, which declares native support for system updates within conversation history. System admission appends section changes independently of this capability; each update adds instructions or explicitly supersedes earlier ones, rather than implicitly replacing the whole prompt. When the mode is absent, the adapter represents these updates through its supported prompt or reminder format. `normalizeModelInfo` rejects any other mode with `INVALID_MODEL_INFO`.
 
+`ContextBudget` is an Agent-local total token limit. It is validated against exact-model capacity and output reservation during preparation, never serialized as a provider generation parameter. See [context budgets](../../packages/llm/llm/README.md#context-budgets).
+
 ```ts type-equiv
-/** Provider-owned context capacity for one exact provider/model route. */
+/** Agent-local total input plus reserved output limit; never a provider generation parameter. */
+interface ContextBudget {
+  /** Maximum estimated input plus reserved output tokens for one Agent. */
+  contextWindow: number
+}
+```
+
+```ts type-equiv
+/** Declared or locally resolved context capacity for one request. */
 interface LlmModelContext {
   /** Maximum combined request and response context in tokens. */
   contextWindow: number
@@ -1212,9 +1222,10 @@ async resolveCallConfig(config: LlmCallConfig, signal?: AbortSignal): Promise<Ll
  * @param config - provider/model route and optional concrete request controls.
  * @param signal - optional cancellation for adapter-owned capability lookup.
  * @param configure - pure control selection, called once before defaults and validation.
+ * @param contextBudget - local input plus output capacity; never forwarded to the adapter.
  * @returns a prepared config and its registration-bound stream entry point.
  */
-async prepareCall( config: LlmCallConfig, signal?: AbortSignal, configure?: ConfigureCall, ): Promise<PreparedLlmCall>
+async prepareCall( config: LlmCallConfig, signal?: AbortSignal, configure?: ConfigureCall, contextBudget?: ContextBudget, ): Promise<PreparedLlmCall>
 
 /**
  * Stream one model call as raw chunks (token-level deltas). Replay state is

@@ -11,14 +11,15 @@ import { SubagentError } from './error.ts'
  * @throws {SubagentError} with MODEL_UNAVAILABLE when the provider or model is absent.
  */
 export function requireInitialModel(options: AgentOptions): ModelSelection {
-  const { provider, model, reasoningEffort } = options
+  const { provider, model, reasoningEffort, contextBudget } = options
   if (!provider || !model) {
     throw new SubagentError(
       'subagent startup requires a provider and model; select both before creating a child',
       'MODEL_UNAVAILABLE',
     )
   }
-  return { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort } }
+  return { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort },
+    ...contextBudget === undefined ? {} : { contextBudget: { ...contextBudget } } }
 }
 
 /**

@@ -93,7 +93,7 @@ export const Config: z<Config> = z.object({
     provider: z.string(),
     model: z.string(),
     reasoningEffort: z.string().min(1) as z<ReasoningEffortId | undefined>,
-    maxTokens: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
+    maxTokens: z.union([z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER), z.const(undefined)]),
   }).default(undefined as unknown as {
     provider: string
     model: string

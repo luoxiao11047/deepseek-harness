@@ -5,7 +5,7 @@
  * @module @deepseek-ai/dsh-sdk-client/types
  */
 
-import type { ContentBlock, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, ContextBudget, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { SdkPromptContentBlock, SdkUserQuestionResult, SdkUserQuestionRequest } from '@deepseek-ai/dsh-sdk-protocol'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 
@@ -66,6 +66,8 @@ export interface DeepSeekHarnessOptions extends HarnessClientOptions {
   reasoningEffort?: ReasoningEffortId
   /** Maximum output tokens for each conversation-model request. */
   maxTokens?: number
+  /** Agent-local input plus reserved output capacity; omission uses the model capacity. */
+  contextBudget?: ContextBudget
   /** Enable server approval requests; install client.onRequest() after client.start() and before harness.start(). */
   approvalRequests?: boolean
 }
@@ -85,7 +87,7 @@ export interface RunResult {
 }
 
 /** Re-exported content-block alias so SDK callers need no extra import. */
-export type { ContentBlock }
+export type { ContentBlock, ContextBudget }
 export type { SdkPromptContentBlock }
 export type { SdkEncodedImageBlock } from '@deepseek-ai/dsh-sdk-protocol'
 export type { SdkUserQuestionAnswer, SdkUserQuestionResult, SdkUserQuestionRequest } from '@deepseek-ai/dsh-sdk-protocol'

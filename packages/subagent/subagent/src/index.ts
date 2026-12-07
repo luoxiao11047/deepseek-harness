@@ -569,6 +569,7 @@ export class SubagentRuntime extends TypertRemoteService {
       provider: request.provider,
       model: request.model,
       ...request.reasoningEffort === undefined ? {} : { reasoningEffort: brandString<ReasoningEffortId>(request.reasoningEffort) },
+      ...request.contextBudget === undefined ? {} : { contextBudget: { ...request.contextBudget } },
     }
     try {
       await this.assertListedModel(selection)

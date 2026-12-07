@@ -12,7 +12,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { TeamDisableConfirmation, type TeamDisableConfirmationInjected, type TeamDisableRequest } from './TeamDisableConfirmation.tsx'
 import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from './TeamModeToggle.tsx'
-import { TeamBoard, TeamProgress } from './TeamBoard.tsx'
+import { TeamBoard, TeamBoardView, TeamProgress } from './TeamBoard.tsx'
 import { createTeamBoardStore } from './team-board-store.ts'
 import { TeamCommandRow } from './TeamCommandRow.tsx'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type TeamKey } from './locales.ts'
@@ -21,6 +21,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Shared task-board copy. */
     'agent-team': TeamKey
+  }
+  interface SlotFactoryMap {
+    /** Current Session’s shared tasks, progress and details in a standalone surface. */
+    'agentTeam.board': {
+      scope: 'session'
+      locale: typeof NS
+      store: ReturnType<typeof createTeamBoardStore>
+    }
   }
 }
 
@@ -35,6 +43,9 @@ export const inject = ['slots', 'locale']
 export function registerAgentTeamUi(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'client-ui-agent-team: dictionaries')
   const t = ctx.locale.bind(NS)
+  ctx.slots.registerFactory({
+    name: 'agentTeam.board', scope: 'session', locale: NS, store: createTeamBoardStore(),
+  }, TeamBoardView)
   ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
     name: 'conversation.chat.commandview', key: 'team', locale: NS,
   }, TeamCommandRow))

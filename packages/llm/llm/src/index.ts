@@ -10,6 +10,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type {
+  ContextBudget,
   GenerateOptions,
   RequestMessage,
   LlmConfigurableProvider,
@@ -145,6 +146,26 @@ export class LlmError extends HarnessError {
     // The constructor validates the code at runtime; the built-in type constrains only codes raised here.
     return new LlmError(failure.message, failure.code as BuiltinLlmFailureCode, { ...failure, ...options })
   }
+}
+
+/**
+ * Resolve an Agent's local total-token limit against exact model metadata and output reservation.
+ * @param config - effective generation controls, including resolved output defaults.
+ * @param model - metadata captured with this call's adapter generation.
+ * @param budget - explicit local input plus output capacity.
+ * @returns detached effective capacity; invalid or unknown capacity throws before dispatch.
+ */
+export function resolveContextBudget(config: LlmCallConfig, model: LlmResolvedModelInfo, budget: ContextBudget): LlmModelContext {
+  const capacity = model.context?.contextWindow
+  const window = budget.contextWindow
+  const reserved = config.maxTokens ?? model.defaultMaxTokens
+  if (!Number.isSafeInteger(window) || window <= 0 || capacity === undefined || window > capacity) {
+    throw new LlmError('Cannot apply context budget: select a positive integer within the model’s declared context capacity.', 'INVALID_CONTEXT_BUDGET')
+  }
+  if (reserved === undefined || !Number.isSafeInteger(reserved) || reserved <= 0 || reserved >= window) {
+    throw new LlmError('Cannot apply context budget: configure an output token reservation below the selected context window.', 'INVALID_CONTEXT_BUDGET')
+  }
+  return { contextWindow: window }
 }
 
 /** One model call whose config and adapter registration were resolved together. */
@@ -950,12 +971,14 @@ export class LlmRuntime extends TypertRemoteService {
    * @param config - provider/model route and optional concrete request controls.
    * @param signal - optional cancellation for adapter-owned capability lookup.
    * @param configure - pure control selection, called once before defaults and validation.
+   * @param contextBudget - local input plus output capacity; never forwarded to the adapter.
    * @returns a prepared config and its registration-bound stream entry point.
    */
   async prepareCall(
     config: LlmCallConfig,
     signal?: AbortSignal,
     configure?: ConfigureCall,
+    contextBudget?: ContextBudget,
   ): Promise<PreparedLlmCall> {
     signal?.throwIfAborted()
     const { provider, model, ...controls } = config
@@ -969,9 +992,9 @@ export class LlmRuntime extends TypertRemoteService {
     signal?.throwIfAborted()
     const resolved = this.resolveCallWithInfo(proposed, modelInfo)
     const resolvedConfig = deepFreeze(structuredClone(resolved.config))
-    const context = resolved.context === undefined
-      ? undefined
-      : deepFreeze(structuredClone(resolved.context))
+    const effectiveContext = contextBudget === undefined
+      ? resolved.context : resolveContextBudget(resolved.config, modelInfo, contextBudget)
+    const context = effectiveContext === undefined ? undefined : deepFreeze(structuredClone(effectiveContext))
     const adapterDefaults = deepFreeze<LlmCallConfigAdapterDefaults>({
       ...proposed.reasoningEffort === undefined && resolvedConfig.reasoningEffort !== undefined
         ? { reasoningEffort: true }

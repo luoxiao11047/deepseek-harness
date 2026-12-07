@@ -4,9 +4,17 @@ import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-j
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generationLogPath, scanLog } from '../src/format.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
+
+// Model a reader built before staged delivery without changing the production catalog.
+vi.mock('@deepseek-ai/dsh-session', async (importOriginal) => {
+  const session = await importOriginal<typeof import('@deepseek-ai/dsh-session')>()
+  return { ...session, KNOWN_SESSION_EVENT_TYPES: new Set(
+    [...session.KNOWN_SESSION_EVENT_TYPES].filter(type => type !== 'workspace-team/delivery-workflow'),
+  ) }
+})
 
 const id = brandString<SessionId>('current-admission')
 const header = { type: 'session', version: SESSION_FORMAT_VERSION, id, createdAt: 1000, isSeeded: false, delegationDepth: 0 }
@@ -84,6 +92,29 @@ describe('current event admission at EOF', () => {
       await writer.close()
     }
     expect((await readFile(path)).subarray(0, bytes.length)).toEqual(bytes)
+  })
+
+  it('preserves staged delivery logs when a reader lacks the required workflow event', async () => {
+    const event = { type: 'workspace-team/delivery-workflow', seq: 1, time: 2, data: { version: 1 } }
+    const bytes = Buffer.from(prefix + JSON.stringify(event) + '\n')
+    const path = await store(bytes)
+    const sourceStat = await stat(path)
+    for (const access of ['read', 'write'] as const) {
+      const operation = async () => {
+        const handle = await ctx.sessionPersistence.open(id, access)
+        try {
+          await handle.read()
+          if (access === 'write') await handle.append([{
+            type: 'turn/end', seq: SessionSeq(2), time: 3, data: { turn: 1, reason: { kind: 'completed' } },
+          }])
+        } finally {
+          await handle.close()
+        }
+      }
+      await expect(operation()).rejects.toThrow('unknown to this harness and not marked ignorable')
+      expect(await readFile(path)).toEqual(bytes)
+      expect(await stat(path)).toMatchObject({ dev: sourceStat.dev, ino: sourceStat.ino })
+    }
   })
 
 })

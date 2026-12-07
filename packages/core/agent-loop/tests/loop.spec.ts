@@ -325,6 +325,15 @@ describe('agent loop', () => {
     expect(adapter.requests[0]?.reasoningEffort).toBe(effort)
   })
 
+  it('keeps omitted declarative budgets absent and rejects invalid explicit capacities', () => {
+    expect(AgentLoop.Config({ agents: [{ id: 'default-budget' }] }).agents[0]).not.toHaveProperty('contextBudget')
+    expect(AgentLoop.Config({ agents: [{ id: 'bounded', contextBudget: { contextWindow: 2048 } }] }).agents[0]?.contextBudget)
+      .toEqual({ contextWindow: 2048 })
+    for (const contextWindow of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => AgentLoop.Config({ agents: [{ id: 'invalid-budget', contextBudget: { contextWindow } }] })).toThrow()
+    }
+  })
+
   it('validates reasoning effort in declarative agent config', () => {
     const effort = brandString<ReasoningEffortId>('high')
     expect(AgentLoop.Config({

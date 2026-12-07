@@ -493,6 +493,32 @@
     - id: ui-agent-team
       name: '@deepseek-ai/dsh-client-ui-agent-team'
 
+    - id: team-workspace
+      name: '@deepseek-ai/dsh-team-workspace'
+
+    - id: tool-team-workspace
+      name: '@deepseek-ai/dsh-tool-team-workspace'
+      config:
+        coordinatorTools:
+          - send_message
+          - list_agents
+          - wait_agent
+          - team_task_list
+          - team_task_get
+        planningTools:
+          - read
+          - read_image
+          - glob
+          - grep
+          - team_task_update
+        memberDeniedTools:
+          - subagent
+          - subagent_fork
+          - workflow
+
+    - id: ui-team-workspace
+      name: '@deepseek-ai/dsh-client-ui-team-workspace'
+
     - id: ui-subagent
       name: '@deepseek-ai/dsh-client-ui-subagent'
 

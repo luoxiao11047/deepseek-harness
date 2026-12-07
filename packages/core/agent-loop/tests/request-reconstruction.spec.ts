@@ -997,3 +997,97 @@ describe('request/context capacity records', () => {
     ])
   })
 })
+
+it('restores an explicit context budget and output reservation without an adapter output default', async () => {
+  class BudgetAdapter extends MockAdapter {
+    override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+      return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 8192 } })
+    }
+  }
+  const original = new BudgetAdapter([textResponse('first')])
+  const ctx = await harness(original)
+  let seed: readonly import('@deepseek-ai/dsh-session').SessionEvent[]
+  try {
+    ctx.on('agent/request-admission', async ({ inputBudgetTokens }) => {
+      expect(inputBudgetTokens).toBe(2048 - 128)
+      return true
+    })
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('budget-original'), {
+      provider: 'mock', model: 'mock', maxTokens: 128, contextBudget: { contextWindow: 2048 },
+    })
+    send(agent, 'hello')
+    await agent.whenIdle()
+    expect(original.requests).toHaveLength(1)
+    agent.model.select({ provider: 'mock', model: 'mock', contextBudget: { contextWindow: 1024 } })
+    seed = structuredClone(agent.session.snapshotEvents())
+  } finally { await ctx.fiber.dispose() }
+  const adapter = new BudgetAdapter([textResponse('resumed')])
+  const resumed = await harness(adapter)
+  try {
+    resumed.on('agent/request-admission', async ({ inputBudgetTokens }) => {
+      expect(inputBudgetTokens).toBe(1024 - 128)
+      return true
+    })
+    const handle = await resumed.agents.create({ sessionId: brandString<SessionId>('budget-resumed'), seed, agentOptions: {} })
+    expect(handle.agent.model.current()?.contextBudget).toEqual({ contextWindow: 1024 })
+    send(handle.agent, 'continue')
+    await handle.agent.whenIdle()
+    expect(adapter.requests).toHaveLength(1)
+    expect(adapter.requests[0]?.maxTokens).toBe(128)
+    expect(handle.agent.session.requestHeader()?.contextBudget).toEqual({ contextWindow: 1024 })
+    expect(handle.agent.session.requestContext()?.contextWindow).toBe(1024)
+  } finally { await resumed.fiber.dispose() }
+})
+
+it('rejects a restored budget before the first request when no output reservation was persisted', async () => {
+  const adapter = new class extends MockAdapter {
+    override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+      return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 8192 } })
+    }
+  }([textResponse('must not dispatch')])
+  const ctx = await harness(adapter)
+  try {
+    const original = await ctx.agents.create({ sessionId: brandString<SessionId>('budget-no-header'), agentOptions: { maxTokens: 128 } })
+    original.agent.model.select({ provider: 'mock', model: 'mock', contextBudget: { contextWindow: 2048 } })
+    const handle = await ctx.agents.create({
+      sessionId: brandString<SessionId>('budget-no-reservation'), seed: original.agent.session.snapshotEvents(), agentOptions: {},
+    })
+    expect(handle.agent.model.current()?.contextBudget).toEqual({ contextWindow: 2048 })
+    send(handle.agent, 'continue')
+    await handle.agent.whenIdle()
+    expect(adapter.requests).toEqual([])
+    expect(handle.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')?.data.reason)
+      .toMatchObject({ kind: 'error', error: { code: 'INVALID_CONTEXT_BUDGET' } })
+  } finally { await ctx.fiber.dispose() }
+})
+
+it.each([
+  { clear: true, budget: 32000, expected: 4096 },
+  { clear: false, budget: 96000, expected: 65536 },
+])('resolves inherited output caps with explicit clear=$clear', async ({ clear, budget, expected }) => {
+  const adapter = new class extends MockAdapter {
+    override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+      return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 128000 }, defaultMaxTokens: 4096 })
+    }
+  }([textResponse('first'), textResponse('second')])
+  const ctx = await harness(adapter)
+  try {
+    ctx.on('agent/request-admission', () => Promise.resolve(true))
+    const fixtureCtx = await memoryFixtureContext(ctx)
+    const inherited = await createUnpublishedSession(fixtureCtx, { id: brandString<SessionId>('output-parent') })
+    inherited.append('request/header', { header: { config: { provider: 'mock', model: 'mock', maxTokens: 65536 } }, reason: 'initial' })
+    const handle = await ctx.agents.create({
+      sessionId: brandString<SessionId>('output-child'), seed: inherited.snapshotEvents(),
+      agentOptions: clear ? { maxTokens: undefined } : {},
+      setup: (_scope, agent) => { agent.model.select({ provider: 'mock', model: 'mock', contextBudget: { contextWindow: budget } }) },
+    })
+    send(handle.agent, 'hello')
+    await handle.agent.whenIdle()
+    expect(adapter.requests).toHaveLength(1)
+    expect(adapter.requests[0]?.maxTokens).toBe(expected)
+    send(handle.agent, 'continue')
+    await handle.agent.whenIdle()
+    expect(adapter.requests).toHaveLength(2)
+    expect(adapter.requests[1]?.maxTokens).toBe(expected)
+  } finally { await ctx.fiber.dispose() }
+})

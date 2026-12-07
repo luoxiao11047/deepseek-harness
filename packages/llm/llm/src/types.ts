@@ -384,7 +384,13 @@ export interface LlmModelInfo {
   badge?: LlmModelBadge
 }
 
-/** Provider-owned context capacity for one exact provider/model route. */
+/** Agent-local total input plus reserved output limit; never a provider generation parameter. */
+export interface ContextBudget {
+  /** Maximum estimated input plus reserved output tokens for one Agent. */
+  contextWindow: number
+}
+
+/** Declared or locally resolved context capacity for one request. */
 export interface LlmModelContext {
   /** Maximum combined request and response context in tokens. */
   contextWindow: number

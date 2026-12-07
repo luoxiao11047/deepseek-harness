@@ -26,11 +26,13 @@ import { modelSelectable, type ModelDirectoryState } from './directory.ts'
 import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
 import { ModelSelect } from './ModelSelect.tsx'
+import { CatalogModelPicker, ModelPicker } from './ModelPicker.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type ModelKey } from './locales.ts'
 import { orderModelProviders } from './provider-order.ts'
 
 export { ModelDirectory } from './directory.ts'
 export type { ModelDirectoryState } from './directory.ts'
+export type { ModelCatalogState } from './catalog.ts'
 export { ModelDirectoryResolver } from './service.ts'
 export type { ModelLabelOwner, ModelSelectInjected } from './slots.ts'
 export type { ModelKey } from './locales.ts'
@@ -93,6 +95,7 @@ function selectionOf(state: ModelDirectoryState, id: string): ModelSelection | u
         provider: group.id,
         model: model.id,
         ...reasoningEffort === undefined ? {} : { reasoningEffort },
+        ...state.current?.contextBudget === undefined ? {} : { contextBudget: state.current.contextBudget },
       }
     }
   }
@@ -171,6 +174,23 @@ export function apply(ctx: ClientContext): void {
   ctx.inject(['slots', 'modelDirectories'], (scope: ClientContext) => {
     const models = scope.modelDirectories
     const sessions = scope.sessions
+    scope.slots.registerFactory({
+      name: 'model.selection.picker', scope: 'session', locale: NS,
+      inject: (sessionId) => {
+        const directory = models.directoryFor(sessionId)
+        return {
+          hooks: { directory: directory.store },
+          reload: () => { void directory.load().catch((_error: unknown) => { /* shown in the picker */ }) },
+        }
+      },
+    }, ModelPicker)
+    scope.slots.registerFactory({
+      name: 'model.selection.catalog-picker', scope: 'root', locale: NS,
+      inject: () => ({
+        hooks: { catalog: models.catalogSource },
+        reload: () => { models.loadCatalog() },
+      }),
+    }, CatalogModelPicker)
     scope.slots.inject('conversation.input.model', () => scope.slots.register({
       name: 'conversation.input.model',
       locale: NS,

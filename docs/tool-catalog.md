@@ -48,6 +48,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-subagent` | `list_subagent_models`, `subagent` | `ctx.tools`, `ctx.subagents`, `ctx.systemPrompt`, `ctx.sessionProjections`, `ctx.llm for model discovery and selected-route validation` | `tool/call`, `tool/result`, `child session events through the chosen provider` | `subagent`, `subagent_fork` | The load-time `toolName` selects the delegation name (default `subagent`); `modelSelection` adds optional route fields. `modelDiscovery` defaults off and registers shared discovery on one instance per scope. Web and Desktop presets enable spawn discovery and route fields and leave `subagent_fork` route fields disabled. The Host settings service records authorization for each new top-level Session; child Sessions inherit it. Without a recorded policy, discovery and explicit selection permit only the current parent route. Every delegation returns the child's name promptly; local children accept follow-ups, while external backends report their single execution automatically. |
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`, `list_agents`, `send_message`, `wait_agent` | `ctx.tools`, `ctx.subagents`, `ctx.agents` | `tool/call`, `tool/result`, `child session events through ctx.subagents` | - | The shared control tools discover and contact agents in the subagent tree, interrupt owned descendants, and wait for input in the caller’s inbox. Provider-bound `tool-subagent` instances supply delegation tools. |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
+| `@deepseek-ai/dsh-tool-team-workspace` | `team_workspace_dispatch`, `team_workspace_read`, `team_workspace_request_review` | `ctx.tools`, `ctx.systemPrompt`, `ctx.teamWorkspace`, `ctx.subagents`, `an exact live configured participant` | `tool/call`, `workspace-team/review`, `workspace-team/assignment`, `team/task`, `tool/result` | - | The coordinator dispatches the configured roster and submits architecture diagrams, a prototype and final acceptance for separate user decisions. Staged execution requires the approved prototype and current delivery round. |
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode; their result report instruction appears only while Team mode is off. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. `enter_worktree` moves the Session into the worktree a name selects in the pool of the checkout it works in, creating a new branch and checkout from a pinned local commit under existing write permissions when none has that name. `exit_worktree` returns the Session to the checkout it came from; the branch and checkout remain. |
@@ -2716,6 +2717,235 @@ Read a background job: output since the previous read for stream jobs, or the re
 Source: [`packages/jobs/tool-jobs/src/index.ts`](../packages/jobs/tool-jobs/src/index.ts)
 
 The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`.
+
+<a id="deepseek-aidsh-tool-team-workspace"></a>
+
+## `@deepseek-ai/dsh-tool-team-workspace`
+
+### `team_workspace_dispatch`
+
+Dispatch a planning or approved execution assignment to a configured team member. Returns the accepted task and member conversation identifiers.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "member_id": {
+      "type": "string",
+      "description": "Member id from team_workspace_read."
+    },
+    "phase": {
+      "type": "string",
+      "description": "Planning prepares architecture or prototype artifacts. Execution develops, tests or accepts the user's approved prototype.",
+      "enum": [
+        "planning",
+        "execution"
+      ]
+    },
+    "planning_stage": {
+      "type": "string",
+      "description": "Required for staged planning. Prototype planning needs current architecture approval; architecture planning starts a new delivery workflow.",
+      "enum": [
+        "architecture",
+        "prototype"
+      ]
+    },
+    "work_kind": {
+      "type": "string",
+      "description": "Required for staged execution. Development includes implementation, tests and repairs. Acceptance records an independent specialist check in the current delivery round.",
+      "enum": [
+        "development",
+        "acceptance"
+      ]
+    },
+    "subject": {
+      "type": "string",
+      "description": "Short assignment title."
+    },
+    "description": {
+      "type": "string",
+      "description": "Complete instructions and expected deliverable for this member."
+    },
+    "request_id": {
+      "type": "string",
+      "description": "Unique id for this assignment. Reuse it with the same arguments to retry delivery."
+    },
+    "review_revision": {
+      "type": "integer",
+      "description": "Approved prototype revision for staged execution, or the approved requirements revision for legacy execution."
+    },
+    "blocked_by": {
+      "type": "array",
+      "description": "Task ids that must finish before this assignment can start.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "write_scopes": {
+      "type": "array",
+      "description": "File or directory paths relative to the workspace that execution may change.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "member_id",
+    "phase",
+    "subject",
+    "description",
+    "request_id"
+  ]
+}
+```
+
+Source: [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
+
+### `team_workspace_read`
+
+Read the configured team, current review, approved delivery baselines and workspace revision.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "member_id": {
+      "type": "string",
+      "description": "Include the instructions for this roster member."
+    }
+  }
+}
+```
+
+Source: [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
+
+### `team_workspace_request_review`
+
+Submit architecture, prototype or final acceptance for the user's decision. Returns the pending review revision and stage.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "expected_revision": {
+      "type": "integer",
+      "description": "Current workspace revision from team_workspace_read."
+    },
+    "content": {
+      "type": "string",
+      "description": "Complete explanation and open decisions for this review. Include scope, acceptance criteria, dependencies and evidence appropriate to the stage."
+    },
+    "stage": {
+      "type": "string",
+      "description": "Architecture starts staged delivery with three diagrams. Prototype follows architecture approval. Acceptance follows development, testing and three passing internal checks. Omit only for an existing legacy workflow.",
+      "enum": [
+        "architecture",
+        "prototype",
+        "acceptance"
+      ]
+    },
+    "base_revision": {
+      "type": "integer",
+      "description": "Approved architecture revision for a prototype, or approved prototype revision for acceptance. Omit for architecture."
+    },
+    "delivery_round": {
+      "type": "integer",
+      "description": "Current delivery round from team_workspace_read; required for final acceptance."
+    },
+    "artifacts": {
+      "type": "array",
+      "description": "Three distinct architecture diagrams, or one complete product prototype. All review text, artifact HTML and reports together are limited to 65,536 serialized characters.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "View represented by this artifact.",
+            "enum": [
+              "product-architecture",
+              "project-architecture",
+              "technical-architecture",
+              "prototype"
+            ]
+          },
+          "member_id": {
+            "type": "string",
+            "description": "Configured member who supplied this deliverable."
+          },
+          "title": {
+            "type": "string",
+            "description": "Readable title for the user."
+          },
+          "html": {
+            "type": "string",
+            "description": "Complete self-contained HTML, with inline SVG for diagrams or page layout, navigation and states for a prototype. Do not return only a description or an external URL."
+          }
+        },
+        "required": [
+          "kind",
+          "member_id",
+          "title",
+          "html"
+        ]
+      }
+    },
+    "reports": {
+      "type": "array",
+      "description": "Required for final acceptance: product, project and architecture passing reports from distinct members and their completed acceptance tasks in the current round.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "string",
+            "description": "Acceptance responsibility covered.",
+            "enum": [
+              "product",
+              "project",
+              "architecture"
+            ]
+          },
+          "member_id": {
+            "type": "string",
+            "description": "Configured member who performed the acceptance."
+          },
+          "task_id": {
+            "type": "string",
+            "description": "Completed acceptance assignment for this member, prototype revision and delivery round."
+          },
+          "result": {
+            "type": "string",
+            "description": "Failed checks require repair and renewed internal acceptance before a final submission.",
+            "enum": [
+              "passed"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "description": "Actual checks, results, evidence and remaining limitations in Markdown."
+          }
+        },
+        "required": [
+          "area",
+          "member_id",
+          "task_id",
+          "result",
+          "content"
+        ]
+      }
+    }
+  },
+  "required": [
+    "expected_revision",
+    "content"
+  ]
+}
+```
+
+Source: [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
+
+The coordinator dispatches the configured roster and submits architecture diagrams, a prototype and final acceptance for separate user decisions. Staged execution requires the approved prototype and current delivery round.
 
 <a id="deepseek-aidsh-tool-agent-team"></a>
 

@@ -14,6 +14,32 @@ import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 
 const CONFIG = { provider: 'mock', model: 'm' }
 
+it('keeps budget metadata separate from generation controls and compares it in headers', () => {
+  const original = canonicalHeader({ config: CONFIG, contextBudget: { contextWindow: 4096 } })
+  expect(original.contextBudget).toEqual({ contextWindow: 4096 })
+  expect(original.config).toEqual(CONFIG)
+  expect(headerEquals(original, { config: CONFIG, contextBudget: { contextWindow: 2048 } })).toBe(false)
+  expect(headerEquals(original, { config: CONFIG })).toBe(false)
+  expect(headerEquals(original, structuredClone(original))).toBe(true)
+})
+
+it('recovers budget metadata through the SessionData request-header state definition', async () => {
+  const ctx = await memoryContext()
+  const header: EpochHeader = { config: CONFIG, contextBudget: { contextWindow: 32000 } }
+  const session = await fixtureSession(ctx, brandString<SessionId>('budget-header'), [
+    { type: 'context-budget/required', seq: SessionSeq(0), time: 1, data: { version: 1 } },
+    { type: 'turn/start', seq: SessionSeq(1), time: 2, data: { turn: 1 } },
+    { type: 'request/header', seq: SessionSeq(2), time: 3, data: { header, reason: 'initial' } },
+  ])
+  expect(session.requestHeader()).toEqual(header)
+  expect(session.readonlyView().evaluateState(requestHeaderStateDefinition)).toEqual(header)
+  const held = session.requestHeader()
+  session.append('request/header', { header: { config: CONFIG, contextBudget: { contextWindow: 16000 } }, reason: 'change' })
+  expect(session.requestHeader()?.contextBudget).toEqual({ contextWindow: 16000 })
+  expect(held?.contextBudget).toEqual({ contextWindow: 32000 })
+  expect(Object.isFrozen(session.requestHeader()?.contextBudget)).toBe(true)
+})
+
 function tool(name: string, description = 'd'): ToolSchema {
   return { name, description, parameters: { type: 'object' } }
 }

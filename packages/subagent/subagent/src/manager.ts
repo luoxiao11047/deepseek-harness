@@ -13,9 +13,9 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
 import type { Agent, AgentOptions, CreateAgentOptions, ModelSelection } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { contentHasImage, createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
+import { contentHasImage, createUserMessage, errorChain, resolveContextBudget } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
-import { SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { explicitRequestMaxTokens, markContextBudgetRequired, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { Session, SessionId, SessionEvent, UserMessage } from '@deepseek-ai/dsh-session'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionObservation, SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
@@ -369,8 +369,8 @@ export class SubagentManager {
       const delegatedPolicies = captureDelegatedPolicyOverrides(parent)
 
       if (spec.agentOptions?.provider !== undefined || spec.agentOptions?.model !== undefined
-        || spec.agentOptions?.reasoningEffort !== undefined) {
-        await this.validateModelSelection(parent.ctx, initialModel, signal)
+        || spec.agentOptions?.reasoningEffort !== undefined || initialModel.contextBudget !== undefined) {
+        await this.validateModelSelection(parent.ctx, initialModel, signal, agentOptions.maxTokens)
       }
       const cwd = await this.resolveDirectory(spec, signal)
       const prepared = await prepare({
@@ -682,11 +682,18 @@ export class SubagentManager {
     const ancestry = this.resident.get(childId)
     let root: Agent
     let ancestors: readonly SessionId[]
+    let restoredMaxTokens: number | undefined
     if (ancestry !== undefined) {
       ;({ root, ancestors } = ancestry)
+      const live = activationAgent(ancestry)
+      if (live !== undefined)
+        restoredMaxTokens = Object.hasOwn(live.options, 'maxTokens')
+          ? live.options.maxTokens : explicitRequestMaxTokens(live.session.requestHeader())
     } else {
       using source = await this.observeContinuation(childId, signal)
       ;({ root, ancestors } = await this.resolveCreationAncestry(source, signal))
+      const requestHeader = source.events.findLast(event => event.type === 'request/header')
+      restoredMaxTokens = explicitRequestMaxTokens(requestHeader?.data.header)
     }
     this.authorizeSelection(childId, root, ancestors, authority)
     return this.trackStartup(root, signal, async (signal) => {
@@ -696,14 +703,16 @@ export class SubagentManager {
           this.authorizeSelection(childId, root, ancestors, authority)
           const activation = this.resident.get(childId)
           if (activation === undefined) {
-            await this.validateModelSelection(this.ctx, selected, signal)
+            await this.validateModelSelection(this.ctx, selected, signal, restoredMaxTokens)
             const restored = await this.restoreTarget(root, childId, signal, selected)
             await this.selectWhileMaintained(restored, selected, root, authority)
             return { selected }
           }
           if (activation.root !== root) throw new SubagentError('target belongs to another subagent tree', 'UNAUTHORIZED')
           const { handle } = requireLocalActivation(activation)
-          await this.validateModelSelection(this.ctx, selected, signal)
+          await this.validateModelSelection(this.ctx, selected, signal,
+            Object.hasOwn(handle.agent.options, 'maxTokens')
+              ? handle.agent.options.maxTokens : explicitRequestMaxTokens(handle.agent.session.requestHeader()))
           signal.throwIfAborted()
           this.authorizeSelection(childId, root, activation.ancestors, authority)
           if (activation.closing !== undefined) return { closing: activation.closing }
@@ -730,13 +739,19 @@ export class SubagentManager {
   }
 
   /** Validate a choice without persisting adapter-defaulted controls; LLM failures keep their class and code. */
-  private async validateModelSelection(ctx: Context, selection: ModelSelection, signal: AbortSignal): Promise<void> {
+  private async validateModelSelection(ctx: Context, selection: ModelSelection, signal: AbortSignal, maxTokens?: number): Promise<void> {
     const llm = ctx.get('llm')
     if (llm === undefined) {
       throw new SubagentError('cannot validate the selected subagent model because the LLM service is unavailable', 'MODEL_UNAVAILABLE')
     }
     try {
-      await llm.resolveCallConfig(selection, signal)
+      const { contextBudget, ...route } = selection
+      const config = await llm.resolveCallConfig({ ...route, ...maxTokens === undefined ? {} : { maxTokens } }, signal)
+      if (contextBudget !== undefined) {
+        const info = await llm.resolveModelInfo(route.provider, route.model)
+        signal.throwIfAborted()
+        resolveContextBudget(config, info, contextBudget)
+      }
     } catch (error: unknown) {
       signal.throwIfAborted()
       throw error
@@ -795,7 +810,7 @@ export class SubagentManager {
     try {
       agent.model.select(selection)
       const appended = session.seq > before
-      const recordedSeq = appended ? before : session.seq - 1
+      const recordedSeq = session.seq - 1
       if (!await agent.ctx.sessions.flush(session)) {
         throw new Error('no Session durability listener participated')
       }
@@ -1028,6 +1043,7 @@ export class SubagentManager {
             child.session.append('agent-preset/selected', { agentPreset: inputs.composition.agentPreset })
           }
           child.session.append('subagent/descriptor', create.descriptor)
+          if (create.initialModel.contextBudget !== undefined) markContextBudgetRequired(child.session)
           child.session.append('model/selection', create.initialModel)
           appendDelegatedPolicyOverrides(child.session, create.delegatedPolicies)
           const workingDirectory = childCtx.get('workingDirectory')

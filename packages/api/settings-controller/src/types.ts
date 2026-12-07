@@ -52,12 +52,22 @@ export interface ModelReasoning {
   readonly defaultEffort?: string
 }
 
+/** Declared capacity and output reservation for an exact provider/model route. */
+export interface ModelContext {
+  /** Total context capacity in tokens, before reserving output. */
+  readonly contextWindow: number
+  /** Absent when the adapter does not declare a default output cap. */
+  readonly defaultMaxTokens?: number
+}
+
 /** One model displayed inside its provider group. */
 export interface ModelCatalogModel {
   readonly id: string
   readonly name: string
   readonly description?: string
   readonly reasoning?: ModelReasoning
+  /** Provider metadata only; individual Agent budgets never alter these values. */
+  readonly context?: ModelContext
   /** Provider-authored label shown beside the name; display data only. */
   readonly badge?: LlmModelBadge
 }

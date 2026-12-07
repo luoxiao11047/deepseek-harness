@@ -99,6 +99,19 @@ describe('assertReleasedV4Header', () => {
 })
 
 describe('restoreReleasedV4Artifact', () => {
+  it('refuses budgeted Sessions when the reader lacks required budget semantics', () => {
+    const budgeted = artifact([
+      { type: 'context-budget/required', seq: 0, time: 1, data: { version: 1 } },
+      { type: 'model/selection', seq: 1, time: 2, data: { provider: 'mock', model: 'mock', contextBudget: { contextWindow: 8192 } } },
+    ])
+    const olderReader = new Set([...KNOWN, 'model/selection'])
+    expect(() => restoreReleasedV4Artifact(budgeted, olderReader))
+      .toThrow(/unknown event type "context-budget\/required"/)
+    expect(restoreReleasedV4Artifact(budgeted, new Set([...olderReader, 'context-budget/required'])))
+      .toBe(budgeted)
+    expect(() => restoreReleasedV4Artifact(artifact([]), olderReader)).not.toThrow()
+  })
+
   it('validates dense envelopes, cuts, and event vocabulary', () => {
     const valid = artifact(conversation())
     expect(restoreReleasedV4Artifact(valid, KNOWN)).toBe(valid)

@@ -1296,6 +1296,55 @@ describe('HarnessSdkJsonRpcServer', () => {
     },
   )
 
+  it.each([null, [], {}, { contextWindow: 0 }, { contextWindow: 1.5 }, { contextWindow: '64000' },
+    { contextWindow: Number.MAX_SAFE_INTEGER + 1 }, { contextWindow: 64_000, extra: true }].map(contextBudget => ({ contextBudget })))(
+    'rejects malformed initialize context budgets before resolving a route: $contextBudget', async ({ contextBudget }) => {
+      const ctx = testContext()
+      const server = new HarnessSdkJsonRpcServer(ctx, new FakeTransport())
+      await expect(server.handleRequest('initialize', {
+        cwd: '.', provider: 'private', model: 'model', contextBudget,
+      })).rejects.toThrow('initialize contextBudget')
+      await server.shutdown()
+    },
+  )
+
+  it('records the SDK context budget separately from provider generation controls', async () => {
+    const ctx = testContext()
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(AgentLoop, { agents: [] })
+    const admitted: number[] = []
+    ctx.on('agent/request-admission', ({ inputBudgetTokens }) => {
+      admitted.push(inputBudgetTokens)
+      return Promise.resolve(true)
+    })
+    const adapter = new MockAdapter([textResponse('answer')])
+    vi.spyOn(adapter, 'resolveModel').mockImplementation((provider, model) => Promise.resolve({
+      provider, id: model, name: model, context: { contextWindow: 256_000 }, defaultMaxTokens: 4096,
+    }))
+    ctx.llm.registerAdapter(['mock'], adapter)
+    const transport = new FakeTransport()
+    const server = new HarnessSdkJsonRpcServer(ctx, transport)
+    try {
+      await expect(server.initialize({ cwd: '.', provider: 'mock', model: 'model', contextBudget: { contextWindow: 512_000 } }))
+        .rejects.toThrow('declared context capacity')
+      await server.initialize({ cwd: '.', provider: 'mock', model: 'model', contextBudget: { contextWindow: 128_000 } })
+      await server.prompt({ sessionId: 'budgeted', contentBlocks: [{ type: 'text', text: 'test local budget' }] })
+      await server.wait({ sessionId: 'budgeted' })
+      expect(ctx.agents.get(brandString<SessionId>('budgeted'))?.options.contextBudget).toEqual({ contextWindow: 128_000 })
+      const events = transport.notifications.filter(notification => notification.method === 'session.event')
+        .map(notification => notification.params?.event as SessionEvent)
+      expect(events.some(event => event.type === 'context-budget/required')).toBe(true)
+      const header = events.find(event => event.type === 'request/header')?.data.header
+      expect(header?.contextBudget).toEqual({ contextWindow: 128_000 })
+      expect(header?.config).not.toHaveProperty('contextBudget')
+      expect(admitted).toEqual([128_000 - 4096])
+      expect(adapter.requests).toHaveLength(1)
+      expect(adapter.requests[0]).not.toHaveProperty('contextBudget')
+    } finally {
+      await server.shutdown()
+    }
+  })
+
   it('rejects malformed initialize reasoningEffort values at the wire boundary', async () => {
     const ctx = new Context()
     const server = new HarnessSdkJsonRpcServer(ctx, new FakeTransport())

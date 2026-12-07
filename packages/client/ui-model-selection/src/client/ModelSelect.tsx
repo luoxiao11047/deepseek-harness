@@ -429,7 +429,9 @@ export function ModelSelect(
     // Disabled option rows cannot retain focus while a selection is pending.
     setSelectionFocus(true)
     triggerRef.current?.focus()
-    void select(selection).then(settleSelection)
+    void select({ ...selection,
+      ...state.current?.contextBudget === undefined ? {} : { contextBudget: state.current.contextBudget },
+    }).then(settleSelection)
   }
 
   const choose = (selection: ModelSelection): void => {

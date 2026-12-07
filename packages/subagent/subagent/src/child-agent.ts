@@ -10,6 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, AgentOptions, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
 import type { SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type { Session } from '@deepseek-ai/dsh-session'
+import { explicitRequestMaxTokens } from '@deepseek-ai/dsh-session'
 import { PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-system-prompt'
 import type { ToolRestriction } from '@deepseek-ai/dsh-tools'
 // Type-only: make `ctx.get('sandboxPolicy')`, `ctx.get('approval')`, and
@@ -69,22 +70,27 @@ export function parentAgentOptionsForDelegation(parent: Agent): AgentOptions {
     provider: _createdProvider,
     model: _createdModel,
     reasoningEffort: _createdReasoningEffort,
+    contextBudget: _createdContextBudget,
     ...createdOptions
   } = parent.options
+  const maxTokens = Object.hasOwn(parent.options, 'maxTokens')
+    ? parent.options.maxTokens : explicitRequestMaxTokens(parent.session.requestHeader())
   return {
     ...createdOptions,
+    ...maxTokens === undefined ? {} : { maxTokens },
     ...parent.model.current(),
   }
 }
 
 /**
  * Resolve the child's `AgentOptions`: the parent's provider/model,
- * reasoning-effort, and maxTokens values unless the request overrides them,
+ * reasoning-effort, context budget, and maxTokens values unless the request overrides them,
  * stamped with the child's own delegation depth. Changing the route without
  * naming an effort clears the parent's route-owned effort so the selected
- * model resolves its own default.
+ * model resolves its own default. The context budget remains explicit across
+ * route changes and is validated against the child's selected model.
  * @param parent - the delegating parent whose route the child inherits.
- * @param requested - per-child overrides, if any.
+ * @param requested - per-child overrides; an own undefined maxTokens clears the inherited output cap.
  * @param childDepth - the resolved delegation depth to stamp.
  * @returns the resolved options for `ctx.agents.create()`.
  */
@@ -97,12 +103,15 @@ export function resolveChildAgentOptions(
   const parentProvider = parentOptions.provider
   const parentModel = parentOptions.model
   const parentReasoningEffort = parentOptions.reasoningEffort
-  const parentMaxTokens = parentOptions.maxTokens
+  const maxTokens = requested !== undefined && Object.hasOwn(requested, 'maxTokens')
+    ? requested.maxTokens : parentOptions.maxTokens
+  const parentContextBudget = parentOptions.contextBudget
   const resolved: AgentOptions = {
     ...parentProvider !== undefined ? { provider: parentProvider } : {},
     ...parentModel !== undefined ? { model: parentModel } : {},
     ...parentReasoningEffort !== undefined ? { reasoningEffort: parentReasoningEffort } : {},
-    ...parentMaxTokens !== undefined ? { maxTokens: parentMaxTokens } : {},
+    ...maxTokens !== undefined ? { maxTokens } : {},
+    ...parentContextBudget !== undefined ? { contextBudget: { ...parentContextBudget } } : {},
     ...requested,
     subagentDepth: childDepth,
   }

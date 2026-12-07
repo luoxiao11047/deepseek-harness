@@ -42,6 +42,7 @@ with DeepSeekHarness(
     model="deepseek-v4-flash",
     reasoning_effort="max",
     max_tokens=49_152,
+    context_budget={"contextWindow": 128_000},
 ) as harness:
     result = harness.run("Say hi.", session_id="example-001")
 
@@ -63,6 +64,8 @@ with DeepSeekHarness(dsh_home="/absolute/path/to/saved-home") as harness:
 ```
 
 <a id="run-text-and-commands"></a>
+`context_budget={"contextWindow": 128_000}` 通过导出的 `ContextBudget` TypedDict 设置本地总 token 窗口。运行时会在接受初始化前校验模型容量和输出预留，profile 必须提供上下文估算能力。此值不进入提供方的生成参数。同路由恢复时，省略此选项会保留已保存的预算，提供新值则覆盖。
+
 ## 运行文本与命令
 
 `session.run(input, on_notification=...)` 是字符串和内容块数组共用的公开提示词／命令输入入口。两者都使用运行时的[命令形式与 Desktop 别名](../../packages/sdk/server/README.zh.md#command-input)识别规则；未识别的输入保持普通提示词及原始内容块顺序。普通输入（包括图片）使用既有的提示词队列。命令的接纳规则与执行时序仍由原生处理器负责。

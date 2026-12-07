@@ -33,6 +33,8 @@ kind: "package-bundle"
 
 [Agent Teams UI](../../client/ui-agent-team/README.zh.md) 随本 bundle 加载。在模型与推理等级菜单中按 Session 开启；通过 Subagent 控件打开成员树，下方显示共享任务。
 
+[角色团队](../../client/ui-team-workspace/README.zh.md) 支持手动配置任意角色的成员，并分别选择模型。在发送第一条消息前打开团队配置，随后通过团队视图确认需求、查看成员沟通和各成员的执行过程。协调者负责派发任务，每个需求版本由你决定是否通过。
+
 ### 启动 Web GUI
 
 ```sh

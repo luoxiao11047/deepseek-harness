@@ -294,6 +294,7 @@ export class AgentLoop extends Service implements AgentFactory {
       model: z.string(),
       reasoningEffort: z.string().min(1) as z<ReasoningEffortId>,
       maxTokens: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
+      contextBudget: z.union([z.object({ contextWindow: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER).required() }), z.never()]),
       cwd: z.string(),
       resumeSessionId: z.string(),
     })).default([]),
@@ -364,14 +365,22 @@ export class AgentLoop extends Service implements AgentFactory {
   }
 
   private applyConfiguredRoute(agent: Agent, options: AgentOptions): void {
-    const { provider, model, reasoningEffort } = options
+    const { provider, model, reasoningEffort, contextBudget } = options
     if (!provider || !model) return
     const previous = agent.model.current()
-    const selection: ModelSelection = { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort } }
+    const selection: ModelSelection = {
+      provider, model,
+      ...reasoningEffort === undefined ? {} : { reasoningEffort },
+      ...contextBudget === undefined ? {} : { contextBudget },
+    }
     if (selection.reasoningEffort === undefined && previous !== undefined
       && previous.provider === selection.provider && previous.model === selection.model
       && previous.reasoningEffort !== undefined) {
       selection.reasoningEffort = previous.reasoningEffort
+    }
+    if (!Object.hasOwn(options, 'contextBudget') && previous !== undefined
+      && previous.provider === provider && previous.model === model && previous.contextBudget !== undefined) {
+      selection.contextBudget = previous.contextBudget
     }
     agent.model.select(selection)
   }

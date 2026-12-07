@@ -10,6 +10,12 @@ JsonValue: TypeAlias = JsonScalar | dict[str, "JsonValue"] | list["JsonValue"]
 JsonObject: TypeAlias = dict[str, JsonValue]
 
 
+class ContextBudget(TypedDict):
+    """Agent-local total-token capacity, including reserved output tokens."""
+
+    contextWindow: int
+
+
 class ResumeSessionOptions(TypedDict, total=False):
     """Options applied before a restored session resumes execution."""
 

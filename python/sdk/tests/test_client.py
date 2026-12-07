@@ -171,6 +171,7 @@ for line in sys.stdin:
         model="deepseek-v4-flash",
         reasoning_effort="max",
         max_tokens=4096,
+        context_budget={"contextWindow": 128_000},
         cwd=str(tmp_path),
         _launch_args=(sys.executable, str(script)),
         env={
@@ -220,6 +221,7 @@ for line in sys.stdin:
         "model": "deepseek-v4-flash",
         "reasoningEffort": "max",
         "maxTokens": 4096,
+        "contextBudget": {"contextWindow": 128_000},
     }
 
 

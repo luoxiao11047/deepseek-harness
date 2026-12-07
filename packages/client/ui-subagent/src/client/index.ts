@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IconAgentPresetOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { SubagentHeaderLineage } from './SubagentHeaderLineage.tsx'
@@ -12,7 +13,7 @@ import { createSubagentsSectionStore } from './subagents-store.ts'
 import {
   SubagentReadOnlyComposer, type SubagentReadOnlyMatch,
 } from './SubagentReadOnlyComposer.tsx'
-import { registerSidebarChat, subagentChatAddress } from './sidebar-chat/index.tsx'
+import { registerSidebarChat, sessionChatAddress, subagentChatAddress } from './sidebar-chat/index.tsx'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -27,6 +28,19 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Subagent catalog and read-only composer copy. */
     'subagent': SubagentKey
+  }
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Navigation to full conversations in the right sidebar. */
+    uiSubagent: {
+      /**
+       * Open an existing root or addressed child conversation in the sidebar.
+       * @param target - ordinary Session id or durable direct-parent address.
+       */
+      openConversationAside: (target: SessionTarget) => void
+    }
   }
 }
 
@@ -99,19 +113,21 @@ export function apply(ctx: ClientContext): void {
       },
     }), 'ui-subagent: activity source')
   })
+  const openConversationAside = (target: SessionTarget): void => {
+    ctx.sidebarRight.openResource(typeof target === 'string' ? sessionChatAddress(target) : subagentChatAddress(target), {
+      kind: 'subagentchat',
+      preferNewPane: true,
+    })
+  }
   ctx.inject(['resources', 'sidebarRightTabs'], (scope) => {
     registerSidebarChat(scope, ctx.locale.bind(NS))
+    scope.provide('uiSubagent', { openConversationAside })
   })
   const catalogActions = (_parentSessionId: SessionId): SubagentCatalogInjected => ({
     openChild(address: SubagentAddress) {
       ctx.uiWorkspace.openSession(address)
     },
-    openChildAside(address: SubagentAddress) {
-      ctx.sidebarRight.openResource(subagentChatAddress(address), {
-        kind: 'subagentchat',
-        preferNewPane: true,
-      })
-    },
+    openChildAside: openConversationAside,
     async prepareCatalog(parentSessionId: SessionId) {
       await ctx.sessions.refreshProjections(parentSessionId)
       const parent = ctx.sessions.list.getSnapshot().projectionsBySession[parentSessionId]

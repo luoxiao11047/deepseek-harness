@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: 2926d5d05ee11830
-  zh: 128c3180c57295e4
+  en: ed84e48e662f51e5
+  zh: de339bcae13d1c88
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -336,8 +336,20 @@
   en: 0c37fb1fed979d72
   zh: 5ea9d07f5a4a8a6c
 /tool-schema-catalog/deepseek-ai-dsh-tool-jobs/job-output:
-  en: 2977f731fb90d147
-  zh: 4f422613ff720055
+  en: 2998d4555192a32f
+  zh: 033e4c8b370a3e99
+/tool-schema-catalog/deepseek-ai-dsh-tool-team-workspace:
+  en: d9232646efa88188
+  zh: d9232646efa88188
+/tool-schema-catalog/deepseek-ai-dsh-tool-team-workspace/team-workspace-dispatch:
+  en: 5516a9450b94fed1
+  zh: e2a88bd3ce41f817
+/tool-schema-catalog/deepseek-ai-dsh-tool-team-workspace/team-workspace-read:
+  en: 81b58042ab22c31c
+  zh: 8076e0673bb5422c
+/tool-schema-catalog/deepseek-ai-dsh-tool-team-workspace/team-workspace-request-review:
+  en: 41cccbdd9717cf2e
+  zh: dd2f90eab6e5a4e3
 /tool-schema-catalog/deepseek-ai-dsh-tool-agent-team:
   en: 3f1a9c3509853972
   zh: 3f1a9c3509853972

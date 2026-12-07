@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-05-role-team.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-12-05-role-team.md
+/role-based-agent-collaboration-implementation-plan:
+  en: 2165420f813e0a64
+  zh: f43d5ec78967adf5
+/role-based-agent-collaboration-implementation-plan/constraints:
+  en: 2720ed8c96c61f89
+  zh: dd92b7ab275378c5
+/role-based-agent-collaboration-implementation-plan/review-focus:
+  en: b5533c88bd6b8803
+  zh: d777a68edabe9f28
+/role-based-agent-collaboration-implementation-plan/task-1-collaboration-service:
+  en: 5b9132acb72f3643
+  zh: 521313c4d933330b
+/role-based-agent-collaboration-implementation-plan/task-2-coordination-tools:
+  en: b78765ed465973c7
+  zh: 5e4568c66055204b
+/role-based-agent-collaboration-implementation-plan/task-3-team-interface:
+  en: bd30c608c8145889
+  zh: 02d41e7a7d928e33
+/role-based-agent-collaboration-implementation-plan/task-4-product-integration-and-verification:
+  en: 908031afe867e305
+  zh: b2acdd9677fba718
+/role-based-agent-collaboration-implementation-plan/task-5-global-agent-settings:
+  en: 5dc0a989754512ff
+  zh: a2f049940973d1da

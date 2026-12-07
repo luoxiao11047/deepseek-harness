@@ -52,7 +52,9 @@ tab 使用 `fileAddressFor` 构造的 Session 地址，携带绝对路径；打�
 
 Web 和桌面端均通过代码工作工具选择 HTML 预览策略。渲染器从插件组装层接收 `interactivePreview`。关闭时，将经 DOMPurify 清理的完整静态文档放入不授予沙箱权限的 iframe：CSP 禁止脚本、外部资源、连接、表单和嵌套框架；所有 `href` 和 `xlink:href` 属性、刷新指令及声明式 Shadow DOM 均在重新解析前被移除。行内样式和 data 图片仍可显示，不读取关联文件。开启时使用下述支持脚本的 Blob 预览。切换模式会卸载之前的框架并中止其待处理关联文件读取。静态预览释放 CSS/JS 的 Resource 订阅，根文件继续监听。其他文档格式保持各自策略。
 
-两种 HTML 模式均将 iframe 初始名称设为 `dsh-sidebar-html-<tab-id>`，供 Desktop 快捷键路由关联目标。这种关联不授予预览访问父文档的权限。
+根作用域的 `document.html.inline` Component Factory 接收 `{ html, title, documentId, interactive? }`，预览传入的 HTML，不读取文件。它填满所属容器，默认使用静态预览。`interactive: true` 遵循已接受的代码工作工具偏好；偏好关闭时保持静态，并显示本地化提示。交互内容使用同样的不透明 `allow-scripts` Blob iframe，不打包关联资源。内容、`documentId` 或模式变化均替换浏览上下文；替换和卸载时撤销 Blob URL。调用方将制品修订号纳入 `documentId`，并把确认控件保留在框架之外。
+
+侧栏的两种 HTML 模式均将 iframe 初始名称设为 `dsh-sidebar-html-<tab-id>`，供 Desktop 快捷键路由关联目标。这种关联不授予预览访问父文档的权限。
 
 正文通过 `useTabInfo().tab` 读取记录、导航和生命周期。`useResource<'file'>(tab.contentId)` 提供元数据，普通 inject 回调提供内容读取：
 

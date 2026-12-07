@@ -2,8 +2,9 @@
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelCatalogModel, ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelDirectoryState } from './directory.ts'
+import type { ModelCatalogState } from './catalog.ts'
 
 /** Catalog data for a model name inside the composer's existing controls. */
 export interface ModelLabelOwner {
@@ -45,6 +46,29 @@ export type ModelMenuOptions = ModelMenuControls & {
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotFactoryMap {
+    /** Select a configured model for a form without changing the bound Session. */
+    'model.selection.picker': {
+      scope: 'session'
+      locale: 'model'
+      props: ModelPickerProps
+      inject: {
+        hooks: { directory: ObservableSnapshot<ModelDirectoryState> }
+        reload: () => void
+      }
+    }
+    /** Select a configured model in a form without an owning Session. */
+    'model.selection.catalog-picker': {
+      scope: 'root'
+      locale: 'model'
+      props: ModelPickerProps
+      inject: {
+        hooks: { catalog: ObservableSnapshot<ModelCatalogState> }
+        reload: () => void
+      }
+    }
+  }
+
   interface SlotMap {
     /**
      * Session options appended after model and reasoning controls in the root menu.
@@ -88,6 +112,16 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       owner: ModelLabelOwner
     }
   }
+}
+
+/** Controlled input for the model picker factory. */
+interface ModelPickerProps {
+  /** Current form choice, or null before a model has been picked. */
+  selection: ModelSelection | null
+  /** Prevent model changes while the form cannot accept them. */
+  disabled?: boolean
+  /** Receive the complete choice without submitting a Session model selection. */
+  onSelect: (selection: ModelSelection) => void
 }
 
 /** Injected business face of the composer model seat. */

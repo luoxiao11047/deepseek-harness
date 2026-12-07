@@ -176,6 +176,49 @@ function currentSelection(ctx: Context, sessionId: SessionId) {
 }
 
 describe('Web session model selection', () => {
+  it('keeps an explicit output clear while validating a budget against an inherited request header', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    onTestFinished(() => ctx.fiber.dispose())
+    const info = await ctx.llm.resolveModelInfo('deepseek-official', 'deepseek-reasoner')
+    vi.spyOn(ctx.llm, 'resolveModelInfo').mockResolvedValue({ ...info,
+      context: { contextWindow: 128000 }, defaultMaxTokens: 4096 })
+    const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({
+      provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp' })
+    agent.options.maxTokens = undefined
+    agent.session.append('request/header', { reason: 'initial', header: {
+      config: { provider: 'deepseek-official', model: 'deepseek-reasoner', maxTokens: 65536 },
+    } })
+    const result = expectValue(await remote.selectModel({ sessionId,
+      provider: 'deepseek-official', model: 'deepseek-reasoner', contextBudget: { contextWindow: 32000 } }))
+    expect(result.selected.contextBudget).toEqual({ contextWindow: 32000 })
+  })
+
+  it('preserves local context selections and rejects budgets without an input allowance', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    onTestFinished(() => ctx.fiber.dispose())
+    const info = await ctx.llm.resolveModelInfo('deepseek-official', 'deepseek-reasoner')
+    const resolveInfo = vi.spyOn(ctx.llm, 'resolveModelInfo').mockResolvedValue({ ...info,
+      context: { contextWindow: 128000 }, defaultMaxTokens: 4096 })
+    const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({
+      provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp' })
+    const contextBudget = { contextWindow: 32000 }
+    const result = expectValue(await remote.selectModel({ sessionId,
+      provider: 'deepseek-official', model: 'deepseek-reasoner', reasoningEffort: 'max', contextBudget }))
+    expect(result.selected.contextBudget).toEqual(contextBudget)
+    expect(agent.model.current()?.contextBudget).toEqual(contextBudget)
+    const rejected = await remote.selectModel({ sessionId, provider: 'deepseek-official',
+      model: 'deepseek-reasoner', contextBudget: { contextWindow: 4096 } })
+    expect(rejected.ok).toBe(false)
+    expect(agent.model.current()?.contextBudget).toEqual(contextBudget)
+    agent.session.append('request/header', { reason: 'initial', header: {
+      config: { provider: 'deepseek-official', model: 'deepseek-reasoner', maxTokens: 2048 },
+    } })
+    resolveInfo.mockResolvedValue({ ...info, context: { contextWindow: 128000 } })
+    const resumed = expectValue(await remote.selectModel({ sessionId,
+      provider: 'deepseek-official', model: 'deepseek-reasoner', contextBudget: { contextWindow: 16000 } }))
+    expect(resumed.selected.contextBudget).toEqual({ contextWindow: 16000 })
+  })
+
   it('validates an ordered image batch before persisting any member', async () => {
     const { ctx, agent, sessionId } = await harness()
     const validateImage = vi.fn((_input: { data: Uint8Array }) => Promise.resolve())

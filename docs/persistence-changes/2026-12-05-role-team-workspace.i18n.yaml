@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-05-role-team-workspace.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-05-role-team-workspace.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-05-role-team-workspace:
+  en: 5f87295d0acfa259
+  zh: 5208424d17b59f87
+/2026-12-05-role-team-workspace/summary:
+  en: e9cc94ba95a9a547
+  zh: 6c84abca20f9d2eb
+/2026-12-05-role-team-workspace/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-05-role-team-workspace/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-05-role-team-workspace/compatibility:
+  en: c822fc1a9ff5b96c
+  zh: 3b9cbb7f3366d3f5
+/2026-12-05-role-team-workspace/verification:
+  en: bc07884205454f25
+  zh: f4a8475b376b8d38
+/2026-12-05-role-team-workspace/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

@@ -52,6 +52,14 @@ interface Recorded {
   children?: Record<string, unknown>
 }
 
+interface RecordedFactory {
+  name: string
+  scope: string
+  locale: string
+  inject: () => { hooks: { interactivePreview: unknown } }
+  component: unknown
+}
+
 async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, excel: EXCEL_DEFAULTS }) {
   const ctx = new Context()
   ctx.provide('fileDrag', { actions: { prepare: async () => ({ start: () => true, release: () => {} }), reportFailure: () => {} }, read: () => undefined } satisfies import('@deepseek-ai/cordis').Context['fileDrag'])
@@ -60,7 +68,13 @@ async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, exce
   ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) } } as never)
   const tabs = new SidebarRightTabRegistry(ctx)
   const registered: Recorded[] = []
+  const factories: RecordedFactory[] = []
   const slots = {
+    registerFactory: (options: Omit<typeof factories[number], 'component'>, component: unknown) => {
+      const entry = { ...options, component }
+      factories.push(entry)
+      return () => { factories.splice(factories.indexOf(entry), 1) }
+    },
     inject: vi.fn((_name: string, register: () => () => void) => register()),
     register: vi.fn((options: Omit<Recorded, 'component'>, component: unknown) => {
       const entry: Recorded = { ...options, component }
@@ -86,10 +100,21 @@ async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, exce
   const fiber = ctx.plugin({ inject: [...inject], apply }, syncedConfig<DocumentPreviewConfig>(values))
   onTestFinished(async () => { await fiber.dispose() })
   await fiber.await()
-  return { ctx, tabs, registered, dictionaries, fiber, read, readBytes }
+  return { ctx, tabs, registered, factories, dictionaries, fiber, read, readBytes }
 }
 
 describe('ui-sidebar-documentpreview apply', () => {
+  it('registers a root HTML factory with only the accepted interactive preference and removes it on disposal', async () => {
+    const { ctx, factories, fiber } = await boot()
+    expect(factories).toHaveLength(1)
+    const factory = factories[0]!
+    expect(factory.name).toBe('document.html.inline')
+    expect(factory.scope).toBe('root')
+    expect(factory.locale).toBe('documentHtml')
+    expect(factory.inject()).toEqual({ hooks: { interactivePreview: ctx.configForms.developerTools.enabled } })
+    await fiber.dispose()
+    expect(factories).toEqual([])
+  })
   it('registers the type, its dictionaries, and the body and title seats under the type\'s id, the body with a store and a face', async () => {
     const { tabs, registered, dictionaries } = await boot()
     expect(tabs.get(TEXTPREVIEW_KIND)?.priority).toBe('fallback')

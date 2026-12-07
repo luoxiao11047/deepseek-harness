@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for 2026-12-05-agent-model-controls-design.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/specs/2026-12-05-agent-model-controls-design.md
+/agent-model-controls-design:
+  en: 1574a831bc032b27
+  zh: 41100a40ec9137ef
+/agent-model-controls-design/scope:
+  en: 5d0cfd8f156ca0fa
+  zh: d6704df3f4da481e
+/agent-model-controls-design/budget-ownership:
+  en: 9ec1b3e61b892f5c
+  zh: f6aa9ebdf7664a14
+/agent-model-controls-design/persistence-and-failure:
+  en: 4f7c93cc0ad82256
+  zh: 737dad44135eba1c

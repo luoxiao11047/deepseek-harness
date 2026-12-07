@@ -9,10 +9,12 @@ import type { DeveloperToolsSettings } from '@deepseek-ai/dsh-client-ui-settings
 import type { Resources, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { WorkspaceFileStat } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TextPreview } from '../src/client/TextPreview.tsx'
 import type { DocumentBodyOwner } from '../src/client/document/contract.ts'
 import { textFace } from '../src/client/face.ts'
 import { HtmlBody } from '../src/client/html/HtmlBody.tsx'
+import { HtmlInline } from '../src/client/html/HtmlInline.tsx'
 import type { HtmlBodyProps } from '../src/client/html/HtmlBody.tsx'
 import { htmlBodyDefinition } from '../src/client/html/index.ts'
 import { en } from '../src/client/html/locales.ts'
@@ -60,6 +62,121 @@ function props(text = '<p>hello</p>'): HtmlBodyProps {
 }
 
 const utf8 = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
+
+type InlineProps = FactoryComponentPropsOf<'document.html.inline'>
+const inlineProps = (html = '<p>Architecture</p>'): InlineProps => ({
+  html, title: 'Architecture revision 1', documentId: 'architecture:1',
+  useInteractivePreview: select => select(true),
+  t: key => translations.get(key) ?? key,
+} as InlineProps)
+
+describe('HtmlInline', () => {
+  it('shows the complete supplied document statically even when Coding Tools is enabled', () => {
+    const html = '<!doctype html><html><head><style>p { color: red }</style></head><body><p>First</p><svg><text>Diagram</text></svg><p>Last</p><script>window.ready=true</script></body></html>'
+    render(<HtmlInline {...inlineProps(html)} interactive={false} />)
+    const frame = screen.getByTitle('Architecture revision 1')
+    expect(frame.getAttribute('sandbox')).toBe('')
+    expect(frame.getAttribute('srcdoc')).toContain('<p>First</p>')
+    expect(frame.getAttribute('srcdoc')).toContain('<text>Diagram</text>')
+    expect(frame.getAttribute('srcdoc')).toContain('<p>Last</p>')
+    expect(frame.getAttribute('srcdoc')).toContain('<style>p { color: red }</style>')
+    expect(frame.getAttribute('srcdoc')).not.toContain('<script')
+    expect(screen.queryByText('First')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('replaces static browsing contexts for content and revision changes', () => {
+    const initial = inlineProps()
+    const view = render(<HtmlInline {...initial} />)
+    const first = screen.getByTitle(initial.title)
+    view.rerender(<HtmlInline {...initial} html="<p>Changed</p>" />)
+    const second = screen.getByTitle(initial.title)
+    expect(second).not.toBe(first)
+    expect(first.isConnected).toBe(false)
+    view.rerender(<HtmlInline {...initial} html="<p>Changed</p>" documentId="architecture:2" />)
+    const third = screen.getByTitle(initial.title)
+    expect(third).not.toBe(second)
+    expect(second.isConnected).toBe(false)
+    view.rerender(<HtmlInline {...initial} html="<p>Changed</p><script>window.ready=true</script>" documentId="architecture:2" />)
+    expect(screen.getByTitle(initial.title)).not.toBe(third)
+    expect(third.isConnected).toBe(false)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('keeps requested interaction static until the shared Coding Tools preference is accepted', async () => {
+    const host = stubConfigForm<DeveloperToolsSettings>()
+    const preference = new DeveloperToolsPreference(host.scope)
+    const initial: InlineProps = {
+      ...inlineProps('<p>Prototype</p><script>window.ready=true</script>'),
+      interactive: true, useInteractivePreview: bindSnapshotSelector(preference.enabled),
+    }
+    const view = render(<HtmlInline {...initial} />)
+    const first = screen.getByTitle(initial.title)
+    expect(first.getAttribute('sandbox')).toBe('')
+    expect(screen.getByRole('status').textContent).toBe('Static preview · Coding Tools is off')
+    expect(create).not.toHaveBeenCalled()
+    act(() => { host.publish({ status: 'ready', value: { enabled: false } }) })
+    expect(screen.getByTitle(initial.title)).toBe(first)
+    act(() => { host.publish({ value: { enabled: true } }) })
+    const interactive = await screen.findByTitle(initial.title)
+    expect(interactive).not.toBe(first)
+    expect(interactive.getAttribute('sandbox')).toBe('allow-scripts')
+    expect(interactive.getAttribute('srcdoc')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    act(() => { host.publish({ value: { enabled: false } }) })
+    expect(interactive.isConnected).toBe(false)
+    expect(screen.getByTitle(initial.title).getAttribute('sandbox')).toBe('')
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:https://preview.invalid/1')
+    view.unmount()
+  })
+
+  it('uses the supplied HTML without assets in an opaque Blob and retires every replaced document', async () => {
+    const html = '<!doctype html><html><head><style>body{margin:0}</style></head><body><p>Full prototype</p><script>window.ready=true</script></body></html>'
+    const initial = { ...inlineProps(html), interactive: true }
+    const view = render(<HtmlInline {...initial} />)
+    const first = await screen.findByTitle(initial.title)
+    expect(first.getAttribute('src')).toBe('blob:https://preview.invalid/1')
+    expect(first.getAttribute('sandbox')).toBe('allow-scripts')
+    const blob = create.mock.calls[0]![0]
+    expect(blob.type).toBe('text/html')
+    const bootstrap = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => { resolve(reader.result as string) }
+      reader.onerror = () => { reject(reader.error ?? new Error('Could not read preview Blob')) }
+      reader.readAsText(blob)
+    })
+    const payload = bootstrap.match(/text\("([A-Za-z0-9+/=]+)"\)/)?.[1]
+    expect(payload).toBeDefined()
+    expect(JSON.parse(atob(payload!))).toEqual({ html, assets: [] })
+    view.rerender(<HtmlInline {...initial} title="Updated title" />)
+    expect(screen.getByTitle('Updated title')).toBe(first)
+    expect(revoke).not.toHaveBeenCalled()
+    view.rerender(<HtmlInline {...initial} html="<p>New content</p>" />)
+    const second = await screen.findByTitle(initial.title)
+    expect(second).not.toBe(first)
+    expect(first.isConnected).toBe(false)
+    expect(revoke).toHaveBeenCalledWith('blob:https://preview.invalid/1')
+    view.rerender(<HtmlInline {...initial} html="<p>New content</p>" documentId="prototype:2" />)
+    expect(await screen.findByTitle(initial.title)).not.toBe(second)
+    expect(second.isConnected).toBe(false)
+    expect(revoke).toHaveBeenCalledWith('blob:https://preview.invalid/2')
+    view.unmount()
+    expect(revoke).toHaveBeenCalledWith('blob:https://preview.invalid/3')
+  })
+
+  it('reports a Blob failure without retaining the preceding document', async () => {
+    const initial = { ...inlineProps(), interactive: true }
+    const view = render(<HtmlInline {...initial} />)
+    const first = await screen.findByTitle(initial.title)
+    create.mockImplementationOnce(() => { throw new Error('Blob unavailable') })
+    view.rerender(<HtmlInline {...initial} html="<p>New revision</p>" />)
+    expect((await screen.findByRole('alert')).textContent).toBe(en.failed)
+    expect(first.isConnected).toBe(false)
+    expect(screen.queryByTitle(initial.title)).toBeNull()
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:https://preview.invalid/1')
+  })
+})
 
 describe('HtmlBody', () => {
   it.each(['css', 'js'] as const)('reloads the HTML when only its %s resource changes', async (extension) => {

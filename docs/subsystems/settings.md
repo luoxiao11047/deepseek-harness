@@ -18,6 +18,8 @@ A form namespace is the local id of a uniquely addressed entry in the active pro
 
 `ModelCatalog` is the Host-generation model directory returned by `models/catalog`: it carries the deployment default, routable provider ids, successful provider groups, and isolated provider failures. It is not derived from one Session and remains separate from Session projections.
 
+A listed model can declare `context.contextWindow` and `context.defaultMaxTokens` from its exact-model metadata. Agent-local context budgets do not change these catalog values.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>

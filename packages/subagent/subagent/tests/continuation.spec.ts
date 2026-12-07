@@ -889,6 +889,81 @@ describe('SubagentRuntime.startActivation', () => {
 })
 
 describe('continuable model selection', () => {
+  it('keeps an explicit output clear during fork model selection and second delegation', async () => {
+    const { ctx, parent, adapter } = await setup([textResponse('parent answer'), 'hang', 'hang'])
+    parent.options.maxTokens = 65536
+    const resolveModel = adapter.resolveModel.bind(adapter)
+    vi.spyOn(adapter, 'resolveModel').mockImplementation(async (provider, model) => ({
+      ...await resolveModel(provider, model), context: { contextWindow: 128000 }, defaultMaxTokens: 4096,
+    }))
+    parent.followup(createUserMessage({ content: message('parent work'), source: { kind: 'user' } }))
+    await parent.whenIdle()
+    parkParent(ctx, parent)
+    const release = Promise.withResolvers<undefined>()
+    ctx.on('agent/pre-step', async ({ agent }, next) => {
+      if (agent !== parent) await release.promise
+      return next()
+    })
+    const target = await ctx.subagents.startActivation({ ...startSpec(parent, 'fork'), delivery: 'caller',
+      agentOptions: { provider: 'mock', model: 'child', maxTokens: undefined, contextBudget: { contextWindow: 32000 } } })
+    let grandchild: Awaited<ReturnType<typeof ctx.subagents.startActivation>> | undefined
+    try {
+      const child = ctx.agents.get(target.childId)!
+      expect(child.session.requestHeader()?.config.maxTokens).toBe(65536)
+      expect(Object.hasOwn(child.options, 'maxTokens')).toBe(true)
+      expect(child.options.maxTokens).toBeUndefined()
+      const selection = { provider: 'mock', model: 'child-selected', contextBudget: { contextWindow: 32000 } }
+      await expect(ctx.subagents.selectModel(target.childId, selection, { kind: 'user' }, testSignal)).resolves.toEqual(selection)
+      grandchild = await ctx.subagents.startActivation({ ...startSpec(child), delivery: 'caller' })
+      expect(ctx.agents.get(grandchild.childId)?.options.maxTokens).toBeUndefined()
+      expect(ctx.agents.get(grandchild.childId)?.model.current()).toEqual(selection)
+      expect(adapter.requests).toHaveLength(1)
+    } finally {
+      release.resolve(undefined)
+      await grandchild?.dispose()
+      await target.dispose()
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('restores a private initial context budget and records a cold budget change before selection', async () => {
+    const { ctx, parent, adapter } = await setup([])
+    parkParent(ctx, parent)
+    const resolveModel = adapter.resolveModel.bind(adapter)
+    vi.spyOn(adapter, 'resolveModel').mockImplementation(async (provider, model) => ({
+      ...await resolveModel(provider, model), context: { contextWindow: 128000 }, defaultMaxTokens: 4096,
+    }))
+    ctx.on('agent/pre-step', () => Promise.resolve({ kind: 'reject' as const }))
+    const initial = { provider: 'mock', model: 'child-initial', contextBudget: { contextWindow: 32000 } }
+    try {
+      await expect(ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent',
+        agentOptions: { ...initial, contextBudget: { contextWindow: 256000 } } }))
+        .rejects.toMatchObject({ code: 'INVALID_CONTEXT_BUDGET' })
+      expect(ctx.agents.list().map(agent => agent.id)).toEqual([parent.id])
+      const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent', agentOptions: initial })
+      await waitNoActivation(ctx, started.childId)
+      const first = await loadStoredSession(ctx.sessionPersistence, started.childId)
+      const selectedIndex = first.events.findIndex(event => event.type === 'model/selection')
+      expect(first.events[selectedIndex]?.data).toEqual(initial)
+      expect(first.events[selectedIndex - 1]?.type).toBe('context-budget/required')
+      parent.model.select({ provider: 'mock', model: 'different-parent', contextBudget: { contextWindow: 64000 } })
+      const restored: ModelSelection[] = []
+      ctx.on('agent/created', ({ agent }) => {
+        if (agent.id === started.childId) restored.push({ ...agent.model.current()! })
+      })
+      await queuePrompt(ctx, started.childId, message('resume private budget'))
+      await waitNoActivation(ctx, started.childId)
+      expect(restored).toEqual([initial])
+      const changed = { ...initial, contextBudget: { contextWindow: 16000 } }
+      await expect(ctx.subagents.selectModel(started.childId, changed, { kind: 'user' }, testSignal)).resolves.toEqual(changed)
+      const stored = await loadStoredSession(ctx.sessionPersistence, started.childId)
+      expect(stored.events.slice(-2)).toMatchObject([
+        { type: 'context-budget/required' }, { type: 'model/selection', data: changed },
+      ])
+      expect(adapter.requests).toHaveLength(0)
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('restores a fork initial model before its first request without inheriting later parent choices', async () => {
     const { ctx, parent, adapter } = await setup([textResponse('parent work'), textResponse('resumed child')])
     parent.model.select({ provider: 'mock', model: 'parent-before-fork' })

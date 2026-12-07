@@ -36,6 +36,10 @@ kind: "package-reference"
 
 图片拖放回调通过图片入口的注入接口从 [ui-file-drag](../ui-file-drag/README.zh.md) 获取。
 
+Session 作用域的 `conversation.chat.after` 列表插槽允许插件在主聊天消息流后、Markdown 导航代理内展示内容。贡献方提供自身数据和控件，不增加模型输入。
+
+Session 作用域的 `conversation.chat.turn.after` 列表插槽将功能内容放在已加载轮次的最后一个可见节点或过程分组之后、下一轮输入之前。其 owner 数据包含当前 `turn`、可选的 `nextTurn`，以及标识首个已加载轮次的 `first`。贡献内容与消息流共用滚动区域和 Markdown 导航代理；贡献方提供自身读模型，不复制 Session 事件，也不增加模型输入。
+
 已发送的普通文件附件保留草稿中的[文件卡片圆角](../../../docs/ui-radius.zh.md#radius-scale)。
 
 `ChatView` 通过节点列表外围既有的 `MarkdownDelegateProvider` 提供文件及 HTTP(S) 导航，直接传入 `requestOpenFile`、`openExternalLink` 和 `fileImages`。文件打开动作保留 Chat 的失败反馈与重试处理。Assistant Markdown 文件链接在消息落定后可于右侧栏打开，包括未修改文件的引用。相对路径基于当前查看的 Session 工作区解析；绝对路径仍使用同一 Session 的文件系统访问。[支持的 Markdown 行号引用](../ui-primitives/README.zh.md#rendering-agent-output)定位到指定起始行，并复用现有文件标签。文件缺失时显示预览错误状态。

@@ -3096,9 +3096,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a detached config only when a default must be materialized.',
       },
       {
-        signature: 'async prepareCall( config: LlmCallConfig, signal?: AbortSignal, configure?: ConfigureCall, ): Promise<PreparedLlmCall>',
+        signature: 'async prepareCall( config: LlmCallConfig, signal?: AbortSignal, configure?: ConfigureCall, contextBudget?: ContextBudget, ): Promise<PreparedLlmCall>',
         description: 'Resolve one call under its current adapter registration. The returned one-shot handle keeps that registration across header logging and dispatch, so HMR cannot combine one adapter\'s capability result with another adapter. An optional synchronous callback selects concrete controls using captured model metadata. Defaults and validation apply to its result. Callback failures and cancellation reject preparation before dispatch.',
-        parameters: [{ name: 'config', description: 'provider/model route and optional concrete request controls.' }, { name: 'signal', description: 'optional cancellation for adapter-owned capability lookup.' }, { name: 'configure', description: 'pure control selection, called once before defaults and validation.' }],
+        parameters: [{ name: 'config', description: 'provider/model route and optional concrete request controls.' }, { name: 'signal', description: 'optional cancellation for adapter-owned capability lookup.' }, { name: 'configure', description: 'pure control selection, called once before defaults and validation.' }, { name: 'contextBudget', description: 'local input plus output capacity; never forwarded to the adapter.' }],
         returns: 'a prepared config and its registration-bound stream entry point.',
       },
       {
@@ -5309,6 +5309,72 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'teamWorkspace',
+    summary: 'Root-owned role team.',
+    description: 'Root-owned role team. Human configuration and decisions are routed by authenticated Agent Remotes.',
+    methods: [
+      {
+        signature: 'getState(agent: Agent): TeamWorkspaceView',
+        description: 'Read the roster and exact review for the caller\'s team.',
+        parameters: [{ name: 'agent', description: 'Live coordinator or member.' }],
+        returns: 'Detached workspace projection.',
+      },
+      {
+        signature: 'canExecute(agent: Agent): boolean',
+        description: 'Check whether the current member assignment permits execution against the current approved proposal.',
+        parameters: [{ name: 'agent', description: 'Exact live member requesting a domain tool.' }],
+        returns: 'Whether this member has an authorized execution assignment.',
+      },
+      {
+        signature: 'canOfferExecutionTools(agent: Agent): boolean',
+        description: 'Select execution schemas before the loop commits the inputs claimed for its next request.',
+        parameters: [{ name: 'agent', description: 'Exact live member preparing a model step.' }],
+        returns: 'Whether the member may advertise domain tools for its queued assignment.',
+      },
+      {
+        signature: '@Remote async configure( agent: Agent, request: ConfigureTeamRequest, signal?: AbortSignal, ): Promise<TeamWorkspaceView>',
+        description: 'Replace the unstarted roster and save the Team mode.',
+        parameters: [{ name: 'agent', description: 'User-authorized root Session.' }, { name: 'request', description: 'Roster and expected workspace revision.' }, { name: 'signal', description: 'Remote cancellation before publication.' }],
+        returns: 'Updated workspace.',
+      },
+      {
+        signature: 'async requestReview( agent: Agent, request: RequestTeamReview, signal?: AbortSignal, ): Promise<TeamWorkspaceView>',
+        description: 'Submit a new proposal for user confirmation.',
+        parameters: [{ name: 'agent', description: 'Live root coordinator.' }, { name: 'request', description: 'New content and expected revision.' }, { name: 'signal', description: 'Cancellation before publication.' }],
+        returns: 'Workspace containing the pending proposal.',
+      },
+      {
+        signature: '@Remote async decideReview( agent: Agent, request: DecideTeamReview, signal?: AbortSignal, ): Promise<TeamWorkspaceView>',
+        description: 'Record a human decision and notify the coordinator.',
+        parameters: [{ name: 'agent', description: 'User-authorized root Session.' }, { name: 'request', description: 'Displayed revision, decision and optional feedback.' }, { name: 'signal', description: 'Cancellation before publication.' }],
+        returns: 'Workspace after the decision.',
+      },
+      {
+        signature: '@Remote async releaseAssignment( agent: Agent, request: ReleaseTeamAssignment, signal?: AbortSignal, ): Promise<TeamWorkspaceView>',
+        description: 'Retire an ambiguous request after the user checks the task board and member conversation.',
+        parameters: [{ name: 'agent', description: 'User-authorized coordinator Session.' }, { name: 'request', description: 'Displayed workspace revision and request identity.' }, { name: 'signal', description: 'Cancellation before saving the acknowledgement.' }],
+        returns: 'Workspace ready to accept a new request identity for this member.',
+      },
+      {
+        signature: '@Remote async stop(agent: Agent, signal?: AbortSignal): Promise<void>',
+        description: 'Interrupt the coordinator and its manually configured members without deleting their assignments.',
+        parameters: [{ name: 'agent', description: 'User-authorized root coordinator.' }, { name: 'signal', description: 'Cancellation before issuing the interrupt.' }],
+      },
+      {
+        signature: '@Remote async history(agent: Agent, request: TeamHistoryRequest, signal?: AbortSignal): Promise<TeamHistoryPage>',
+        description: 'Read bounded real event windows from the coordinator and its configured children.',
+        parameters: [{ name: 'agent', description: 'User-authorized root Session.' }, { name: 'request', description: 'Exclusive per-source page offsets.' }, { name: 'signal', description: 'Cancellation during source observation.' }],
+        returns: 'Newest-first activity with stable source identity.',
+      },
+      {
+        signature: 'async dispatch( agent: Agent, request: DispatchTeamRequest, signal?: AbortSignal, ): Promise<TeamDispatchReceipt>',
+        description: 'Deliver a planning or approved execution assignment exactly once per request identity.',
+        parameters: [{ name: 'agent', description: 'Exact live coordinator.' }, { name: 'request', description: 'Member assignment, idempotency identity and applicable approved revision.' }, { name: 'signal', description: 'Cancellation before cross-Session delivery.' }],
+        returns: 'Accepted assignment and child Session identities.',
+      },
+    ],
+  },
+  {
     key: 'terminalController',
     summary: 'Typed Remote control of transient Session-owned terminal processes.',
     description: 'Typed Remote control of transient Session-owned terminal processes.',
@@ -5542,7 +5608,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'measure(session: Session, requestHeader?: EpochHeader): TokenMeasurement',
-        description: 'Measure current request pressure and surface through the durable tail.\n\nThe effective envelope\'s routed provider/model selects the request-image pricing every node is priced under: a route whose adapter declares image pricing charges each retained image its visual tokens plus its model-visible text, while other routes keep the fixed heuristic. Provider usage is reused only when the latest successful call\'s canonical request envelope matches `requestHeader` and its total is no lower than that call\'s full route-priced anchor; otherwise the complete envelope and surface are repriced. The anchor includes all surface nodes immediately before the assistant message, including inputs admitted after step/start.\n\n`requestHeader` replaces the latest logged envelope for pressure and node pricing; the node set always describes the current session surface. Every call clones those positional nodes, so measurement is O(surface).',
+        description: 'Measure current request pressure and surface through the durable tail.\n\nThe effective envelope\'s routed provider/model selects the request-image pricing every node is priced under: a route whose adapter declares image pricing charges each retained image its visual tokens plus its model-visible text, while other routes keep the fixed heuristic. Provider usage is reused only when the latest successful call\'s generation controls, tools and adapter-default markers match `requestHeader` and its total is no lower than that call\'s full route-priced anchor; otherwise the complete envelope and surface are repriced. The anchor includes all surface nodes immediately before the assistant message, including inputs admitted after step/start.\n\n`requestHeader` replaces the latest logged envelope for pressure and node pricing; the node set always describes the current session surface. Every call clones those positional nodes, so measurement is O(surface).',
         parameters: [{ name: 'session', description: 'session to replay through its current durable tail.' }, { name: 'requestHeader', description: 'optional effective request envelope replacing the latest logged header.' }],
         returns: 'a detached deeply immutable pressure and surface measurement.',
       },
@@ -6400,6 +6466,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Reject a proposed step or replace the messages that enter it.',
     description: 'Reject a proposed step or replace the messages that enter it. Calling `next()` preserves the current messages.',
     parameters: [{ name: 'payload', description: '.modelSelection - captured step selection, retained across retries; omitted effort uses adapter defaults. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+  },
+  {
+    name: 'agent/request-admission',
+    mode: 'waterfall',
+    signature: '\'agent/request-admission\'(this: Scoped<Agent>, payload: { agent: Agent; request: GenerateOptions; inputBudgetTokens: number }, next: () => Promise<boolean>): Promise<boolean>',
+    summary: 'Admit the final frozen request under an explicit local context budget.',
+    description: 'Admit the final frozen request under an explicit local context budget. A provider must estimate all messages and tool schemas and return true only when they fit. Missing providers return false; throwing or false prevents adapter dispatch.',
+    parameters: [{ name: 'payload', description: 'Agent, final request and input capacity after output reservation.' }, { name: 'next', description: 'delegate to another admission provider.' }],
   },
   {
     name: 'agent/request-error',
@@ -7347,7 +7421,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentOptions',
-    declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    maxTokens?: number;\n}',
+    declaration: 'export interface AgentOptions {\n    provider?: string;\n    model?: string;\n    reasoningEffort?: ReasoningEffortId | undefined;\n    contextBudget?: ContextBudget | undefined;\n    maxTokens?: number | undefined;\n}',
   },
   {
     name: 'AgentPreset',
@@ -7930,6 +8004,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ConfigureCall = (controls: Readonly<LlmCallControls>, model: Readonly<LlmResolvedModelInfo>) => LlmCallControls;',
   },
   {
+    name: 'ConfigureTeamRequest',
+    declaration: 'export interface ConfigureTeamRequest {\n    expectedRevision: number;\n    enabled: boolean;\n    members: TeamMemberConfig[];\n}',
+  },
+  {
     name: 'ConfinedArgv',
     declaration: 'export interface ConfinedArgv {\n    argv: string[];\n    enforcement: SandboxEnforcement;\n    denialSignatures: readonly string[];\n    runnerFailureRules: readonly RunnerFailureRule[];\n}',
   },
@@ -8068,6 +8146,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ContentBlockType',
     declaration: 'export type ContentBlockType = keyof ContentBlockMap;',
+  },
+  {
+    name: 'ContextBudget',
+    declaration: 'export interface ContextBudget {\n    contextWindow: number;\n}',
   },
   {
     name: 'ContextPressureProjection',
@@ -8274,6 +8356,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DailyScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'daily\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly time: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
   },
   {
+    name: 'DecideTeamReview',
+    declaration: 'export interface DecideTeamReview {\n    expectedRevision: number;\n    reviewRevision: number;\n    decision: \'approve\' | \'request_changes\';\n    feedback?: string;\n}',
+  },
+  {
     name: 'DeepSeekApiKeyHeader',
     declaration: 'export type DeepSeekApiKeyHeader = \'authorization\' | \'x-api-key\';',
   },
@@ -8392,6 +8478,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DirectoryRegistrationHandle',
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
+  },
+  {
+    name: 'DispatchTeamRequest',
+    declaration: 'export interface DispatchTeamRequest {\n    memberId: TeamMemberId;\n    requestId: string;\n    phase: \'planning\' | \'execution\';\n    planningStage?: \'architecture\' | \'prototype\';\n    workKind?: \'development\' | \'acceptance\';\n    reviewRevision?: number;\n    subject: string;\n    description: string;\n    blockedBy?: TeamTaskId[];\n    writeScopes?: string[];\n}',
   },
   {
     name: 'DocumentRenderer',
@@ -8607,7 +8697,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EpochHeader',
-    declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
+    declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    contextBudget?: ContextBudget;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
   {
     name: 'EventLogOptions',
@@ -10114,6 +10204,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type McpServerRegistration = Omit<EntryInput, \'enabled\'>;',
   },
   {
+    name: 'MemberCapabilities',
+    declaration: 'export interface MemberCapabilities {\n    skills: MemberSkill[];\n    mcp: MemberMcp[];\n}',
+  },
+  {
+    name: 'MemberMcp',
+    declaration: 'export interface MemberMcp {\n    name: string;\n    enabled: boolean;\n    transport: \'stdio\' | \'streamable-http\';\n    command: string;\n    args: string[];\n    env: string;\n    cwd: string;\n    url: string;\n    headers: string;\n    timeoutMs: number;\n}',
+  },
+  {
+    name: 'MemberSkill',
+    declaration: 'export interface MemberSkill {\n    name: string;\n    description: string;\n    enabled: boolean;\n    files: Record<string, string>;\n}',
+  },
+  {
     name: 'Mergeability',
     declaration: 'export type Mergeability = \'mergeable\' | \'conflicting\' | \'unknown\';',
   },
@@ -10231,11 +10333,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalogModel',
-    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n}',
+    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly context?: ModelContext;\n    readonly badge?: LlmModelBadge;\n}',
   },
   {
     name: 'ModelCatalogSelection',
     declaration: 'export interface ModelCatalogSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}',
+  },
+  {
+    name: 'ModelContext',
+    declaration: 'export interface ModelContext {\n    readonly contextWindow: number;\n    readonly defaultMaxTokens?: number;\n}',
   },
   {
     name: 'ModelMessageSource',
@@ -10962,6 +11068,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RelayPublishView {\n    readonly ok: boolean;\n    readonly blocking: boolean;\n    readonly error?: string;\n}',
   },
   {
+    name: 'ReleaseTeamAssignment',
+    declaration: 'export interface ReleaseTeamAssignment {\n    expectedRevision: number;\n    requestId: string;\n}',
+  },
+  {
     name: 'Reload',
     declaration: 'export interface Reload {\n    filename: string;\n    modules: ReloadModules;\n    runtime?: Plugin.Runtime | undefined;\n}',
   },
@@ -11104,6 +11214,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RequestRunOutcome',
     declaration: 'export type RequestRunOutcome = \'approved\' | \'completed\' | \'rejected\' | \'cancelled\' | \'failed\';',
+  },
+  {
+    name: 'RequestTeamReview',
+    declaration: 'export interface RequestTeamReview {\n    expectedRevision: number;\n    content: string;\n    stage?: \'architecture\' | \'prototype\' | \'acceptance\';\n    baseRevision?: number;\n    artifacts?: TeamReviewArtifact[];\n    reports?: TeamAcceptanceReport[];\n    deliveryRound?: number;\n}',
   },
   {
     name: 'RequestUserInput',
@@ -11543,7 +11657,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionEventMap',
-    declaration: 'export interface SessionEventMap {\n    \'turn/start\': {\n        turn: number;\n    };\n    \'turn/end\': {\n        turn: number;\n        reason: TurnEndReason;\n    };\n    \'step/start\': {\n        turn: number;\n        step: number;\n    };\n    \'step/end\': {\n        turn: number;\n        step: number;\n    };\n    \'user/message\': UserMessage;\n    \'developer/message\': {\n        turn: number;\n        step: number;\n        message: DeveloperMessage;\n        headerSeq?: SessionSeq;\n    };\n    \'system/message\': {\n        turn: number;\n        step: number;\n        message: SystemMessage;\n    };\n    \'assistant/message\': {\n        turn: number;\n        step: number;\n        message: AssistantMessage;\n        stream: AssistantStreamRecord[];\n        usage?: TokenUsage;\n        interrupted?: true;\n    };\n    \'assistant/attempt\': {\n        turn: number;\n        step: number;\n        stream: AssistantStreamRecord[];\n    };\n    \'tool/call\': {\n        turn: number;\n        step: number;\n        callId: ToolCallId;\n        name: string;\n        arguments: string;\n    };\n    \'tool/result\': {\n        turn: number;\n        step: number;\n        message: ToolResultMessage;\n        error?: {\n            name: string;\n            code: string;\n            reason?: string;\n        };\n        meta?: JsonValue;\n    };\n    \'request/header\': {\n        header: EpochHeader;\n        reason: RequestHeaderReason;\n        startsSeries?: true;\n    };\n    \'request/context\': RequestContext;\n    \'session/end-seed\': {\n   /* …truncated — full shape in source */',
+    declaration: 'export interface SessionEventMap {\n    \'turn/start\': {\n        turn: number;\n    };\n    \'turn/end\': {\n        turn: number;\n        reason: TurnEndReason;\n    };\n    \'step/start\': {\n        turn: number;\n        step: number;\n    };\n    \'step/end\': {\n        turn: number;\n        step: number;\n    };\n    \'user/message\': UserMessage;\n    \'developer/message\': {\n        turn: number;\n        step: number;\n        message: DeveloperMessage;\n        headerSeq?: SessionSeq;\n    };\n    \'system/message\': {\n        turn: number;\n        step: number;\n        message: SystemMessage;\n    };\n    \'assistant/message\': {\n        turn: number;\n        step: number;\n        message: AssistantMessage;\n        stream: AssistantStreamRecord[];\n        usage?: TokenUsage;\n        interrupted?: true;\n    };\n    \'assistant/attempt\': {\n        turn: number;\n        step: number;\n        stream: AssistantStreamRecord[];\n    };\n    \'tool/call\': {\n        turn: number;\n        step: number;\n        callId: ToolCallId;\n        name: string;\n        arguments: string;\n    };\n    \'tool/result\': {\n        turn: number;\n        step: number;\n        message: ToolResultMessage;\n        error?: {\n            name: string;\n            code: string;\n            reason?: string;\n        };\n        meta?: JsonValue;\n    };\n    \'request/header\': {\n        header: EpochHeader;\n        reason: RequestHeaderReason;\n        startsSeries?: true;\n    };\n    \'request/context\': RequestContext;\n    \'context-budget/required /* …truncated — full shape in source */',
   },
   {
     name: 'SessionEventMetadataFilter',
@@ -12547,7 +12661,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubagentSelectModelRequest',
-    declaration: 'export interface SubagentSelectModelRequest {\n    readonly childSessionId: SessionId;\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}',
+    declaration: 'export interface SubagentSelectModelRequest {\n    readonly childSessionId: SessionId;\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n    readonly contextBudget?: ModelSelection[\'contextBudget\'];\n}',
   },
   {
     name: 'SubagentSendMessageOptions',
@@ -12754,6 +12868,42 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
   },
   {
+    name: 'TeamAcceptanceReport',
+    declaration: 'export interface TeamAcceptanceReport {\n    area: \'product\' | \'project\' | \'architecture\';\n    memberId: TeamMemberId;\n    taskId: TeamTaskId;\n    result: \'passed\';\n    content: string;\n}',
+  },
+  {
+    name: 'TeamActivityEntry',
+    declaration: 'export interface TeamActivityEntry {\n    sourceSessionId: SessionId;\n    seq: number;\n    time: number;\n    kind: \'message\' | \'task\' | \'execution\' | \'review\' | \'assignment\';\n    executionState?: \'running\' | \'completed\' | \'interrupted\' | \'failed\';\n    phase?: \'planning\' | \'execution\';\n    text: string;\n    senderSessionId?: SessionId;\n    recipientSessionId?: SessionId;\n}',
+  },
+  {
+    name: 'TeamDispatchReceipt',
+    declaration: 'export interface TeamDispatchReceipt {\n    requestId: string;\n    memberId: TeamMemberId;\n    sessionId: SessionId;\n    taskId: TeamTaskId;\n}',
+  },
+  {
+    name: 'TeamHistoryPage',
+    declaration: 'export interface TeamHistoryPage {\n    entries: TeamActivityEntry[];\n    before: Record<string, number>;\n    heads: Record<string, number>;\n    hasMore: boolean;\n}',
+  },
+  {
+    name: 'TeamHistoryRequest',
+    declaration: 'export interface TeamHistoryRequest {\n    before?: Record<string, number>;\n    after?: Record<string, number>;\n}',
+  },
+  {
+    name: 'TeamMemberConfig',
+    declaration: 'export interface TeamMemberConfig {\n    id: TeamMemberId;\n    name: string;\n    role: string;\n    instructions: string;\n    model: ModelSelection;\n    description?: string;\n    enabled?: boolean;\n    capabilities?: MemberCapabilities;\n}',
+  },
+  {
+    name: 'TeamMemberId',
+    declaration: 'export type TeamMemberId = Branded<\'TeamMemberId\'>;',
+  },
+  {
+    name: 'TeamReview',
+    declaration: 'export interface TeamReview {\n    revision: number;\n    content: string;\n    status: \'pending\' | \'approved\' | \'changes-requested\';\n    feedback?: string;\n    stage?: \'architecture\' | \'prototype\' | \'acceptance\';\n    baseRevision?: number;\n    artifacts?: TeamReviewArtifact[];\n    reports?: TeamAcceptanceReport[];\n    deliveryRound?: number;\n}',
+  },
+  {
+    name: 'TeamReviewArtifact',
+    declaration: 'export interface TeamReviewArtifact {\n    kind: \'product-architecture\' | \'project-architecture\' | \'technical-architecture\' | \'prototype\';\n    memberId: TeamMemberId;\n    title: string;\n    html: string;\n}',
+  },
+  {
     name: 'TeamTaskAction',
     declaration: 'export type TeamTaskAction = \'claim\' | \'release\' | \'edit\' | \'set_dependencies\' | \'complete\' | \'reopen\' | \'reassign\' | \'delete\';',
   },
@@ -12768,6 +12918,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TeamTaskView',
     declaration: 'export interface TeamTaskView {\n    readonly id: TeamTaskId;\n    readonly revision: number;\n    readonly subject: string;\n    readonly description: string;\n    readonly status: TeamTaskStatus;\n    readonly blockedBy: TeamTaskId[];\n    readonly writeScopes: string[];\n    readonly ownerId?: SessionId;\n    readonly ownerName?: string;\n    readonly ready: boolean;\n    readonly writeScopeWarnings: string[];\n}',
+  },
+  {
+    name: 'TeamWorkspaceMember',
+    declaration: 'export interface TeamWorkspaceMember extends TeamMemberConfig {\n    sessionId?: SessionId;\n    started?: boolean;\n    recoveryRequestId?: string;\n}',
+  },
+  {
+    name: 'TeamWorkspaceView',
+    declaration: 'export interface TeamWorkspaceView {\n    enabled: boolean;\n    revision: number;\n    members: TeamWorkspaceMember[];\n    review?: TeamReview;\n    delivery?: {\n        version: 1;\n        round: number;\n        architecture?: TeamReview;\n        prototype?: TeamReview;\n    };\n    failure?: string;\n}',
   },
   {
     name: 'TerminalBackend',

@@ -486,6 +486,7 @@ function makeHarness(
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} renderUserActions={renderUserActions} />
   }
+  let turnAfterRenderer: ((owner: object) => React.ReactNode) | undefined
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
     hookContext?: unknown
@@ -493,6 +494,7 @@ function makeHarness(
     if (key === 'conversation.chat.node') {
       return renderNodeSlot(key, owner as RoutedChatNodeOwner, opts as Parameters<NodeRenderer>[2])
     }
+    if (key === 'conversation.chat.turn.after') return turnAfterRenderer?.(owner) ?? null
     throw new Error(`Undeclared flow child: ${key}`)
   }
   /** Owner props the user-actions slot received, in render order. */
@@ -513,12 +515,14 @@ function makeHarness(
   }
   const fenceCalls: { owner: MarkdownDelegateFenceInfo; entryKey: string | undefined }[] = []
   const asideRenders = { count: 0 }
+  let activityContent: React.ReactNode = null
   const renderSlot = (
     key: string,
     owner: ChatFlowOwnerProps | MarkdownDelegateFenceInfo,
     opts: Parameters<FlowRenderer>[2] & { entryKey?: string; children?: React.ReactNode },
   ) => {
     if (key === 'conversation.chat.text-interaction') return null
+    if (key === 'conversation.chat.after') return activityContent
     if (key === 'conversation.chat.aside') {
       asideRenders.count += 1
       return <span data-chat-aside-probe="" />
@@ -624,6 +628,7 @@ function makeHarness(
   }
   return {
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
+    setActivity: (content: React.ReactNode) => { activityContent = content },
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
@@ -641,6 +646,7 @@ function makeHarness(
     setCollapseTiming: (timing: CollapseTiming) => { collapseTiming.set(timing) },
     setFoldedReplies: (replies: FoldedReplies) => { foldedReplies.set(replies) },
     setNodeRenderer: (renderer: NodeRenderer) => { nodeSlotOverride = renderer },
+    setTurnAfterRenderer: (renderer: (owner: object) => React.ReactNode) => { turnAfterRenderer = renderer },
     setImageRenderer: (renderer: ImageRenderer) => { imageSlotOverride = renderer },
     setOriginRenderer: (renderer: UserChainRenderer | undefined) => { originRenderer.set({ renderer }) },
   }
@@ -786,7 +792,7 @@ describe('Chat node rendering', () => {
       const { getTriggerProps } = useMarkdownDelegate()
       return <>{targets.map((target, index) => <button key={index} {...getTriggerProps!(target)}>{index}</button>)}</>
     }
-    const view = render(<ChatView {...h.props} renderSlot={(key: string) => key === 'conversation.chat.aside' ? null : <References />} />)
+    const view = render(<ChatView {...h.props} renderSlot={(key: string) => key === 'conversation.chat.flow' ? <References /> : null} />)
     directory = '/workspace/moved'
     for (const [index, target] of targets.entries()) {
       const button = view.getByRole('button', { name: String(index) })
@@ -886,6 +892,36 @@ describe('Chat node rendering', () => {
 })
 
 describe('ChatView', () => {
+  it('places extension content after its turn and before the next user input, including grouped turns', () => {
+    const snapshot = chatSnapshotFixture({ nodes: [userInTurn(1, 'First request', 1), assistant(2, 'First answer', 1, 1), userInTurn(4, 'Later request', 2)],
+      turnTimings: new Map([[1, { startTime: 1_000 }], [2, { startTime: 5_000 }]]), turnEnds: new Map([[1, 3]]) })
+    const h = makeHarness({}, {}, snapshot)
+    const owners: object[] = []
+    h.setTurnAfterRenderer((owner) => {
+      owners.push(owner)
+      const { turn } = owner as { turn: TurnLocation }
+      return <p data-turn-extension={turn.turn}>Member dialogue for {turn.turn}</p>
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('First answer').compareDocumentPosition(view.getByText('Member dialogue for 1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.getByText('Member dialogue for 1').compareDocumentPosition(view.getByText('Later request')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.container.querySelectorAll('[data-turn-extension="1"]')).toHaveLength(1)
+    expect(owners.map((owner) => {
+      const interval = owner as { turn: TurnLocation; nextTurn: TurnLocation | undefined; first: boolean }
+      return [interval.turn.turn, interval.nextTurn?.turn, interval.first]
+    })).toContainEqual([1, 2, true])
+    const key = 'first-turn-group' as GroupKey
+    const groupStore = new ConversationGroupStore<ProcessGroupData>()
+    const firstTurn = snapshot.order.filter(id => snapshot.nodes.get(id)?.location.kind === 'step')
+    const rest = snapshot.order.filter(id => !firstTurn.includes(id))
+    groupStore.prepareAndInstall({ entries: [
+      { kind: 'node', key: rest[0] as NodeKey }, { kind: 'group', key }, ...rest.slice(1).map(id => ({ kind: 'node' as const, key: id as NodeKey })),
+    ], groups: { kind: 'replace', snapshots: [{ key, data: { turn: 1, closed: true, summary: { counts: [], running: undefined, runningDetail: '' } },
+      members: firstTurn.map(id => ({ kind: 'node', key: id as NodeKey })) }] } }, id => snapshot.nodes.get(id))
+    act(() => { h.setGrouped(groupStore) })
+    expect(view.container.querySelectorAll('[data-turn-extension="1"]')).toHaveLength(1)
+    expect(view.getByText('Member dialogue for 1').compareDocumentPosition(view.getByText('Later request')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
   it('renders the aside once in a layer at the top of the Chat frame, which observes no sizes', () => {
     const observed: Element[] = []
     vi.stubGlobal('ResizeObserver', class {
@@ -5123,7 +5159,7 @@ it('formats Portuguese elapsed minutes with numeric units', () => {
 it('does not infer menu targets from links or data attributes inside a plugin flow slot', () => {
   const h = makeHarness()
   const custom = vi.fn()
-  const view = render(<ChatView {...h.props} renderSlot={(key: string) => key === 'conversation.chat.aside' ? null : <>
+  const view = render(<ChatView {...h.props} renderSlot={(key: string) => key !== 'conversation.chat.flow' ? null : <>
     <a href="https://example.com/plugin">Plugin link</a>
     <button data-file-path="/plugin/private.txt">Undeclared file</button>
     <button onContextMenu={(event) => {
@@ -5136,4 +5172,17 @@ it('does not infer menu targets from links or data attributes inside a plugin fl
   fireEvent.contextMenu(view.getByRole('button', { name: 'Custom target' }))
   expect(custom).toHaveBeenCalledOnce()
   expect(h.props.resolveFilePath).not.toHaveBeenCalled()
+})
+
+it('renders contributed team communication after the main conversation transcript', () => {
+  const h = makeHarness({ nodes: [user(1, 'Manager requirement'), assistant(2, 'Manager dispatch')] })
+  h.setActivity(<section aria-label="Agent communication">Product manager to Architect: clarify the interface</section>)
+  const view = render(<ChatView {...h.props} />)
+  const column = view.container.querySelector<HTMLElement>('[data-chat-flow]')
+  if (column === null) throw new Error('Missing Chat column')
+  expect(within(column).getByRole('region', { name: 'Agent communication' })).toBeTruthy()
+  expect(within(column).getByText('Manager dispatch').compareDocumentPosition(
+    within(column).getByRole('region', { name: 'Agent communication' }),
+  ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(within(column).getByText('Manager dispatch')).toBeTruthy()
 })

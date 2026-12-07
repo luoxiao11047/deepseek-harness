@@ -57,6 +57,8 @@ await handle.dispose()   // stops the loop, unregisters, removes the session, un
 
 要启用作用域内的切换提示，在 Agent setup 中调用 `dsh-agent` 的 `installModelSelection(agentCtx)`。作用域拥有监听器，并在释放时移除它。
 
+`ModelSelection.contextBudget` 可指定当前 Agent 的上下文窗口 token 预算。完整 `select()` 选择中省略该字段时使用模型默认值；`current()` 随路由返回已保存的预算。`AgentOptions.contextBudget` 提供初始选择，显式 `undefined` 清除继承的初始预算。预算与提供方生成参数分离，各 Agent 分别保留自己的选择与压缩状态。参见 [LLM 预算校验](../../llm/llm/README.zh.md#context-budgets)与[请求准入](../agent-loop/README.zh.md#context-budgets)。
+
 ### 驱动 agent 的对话
 
 句柄的方法把带标识的 user 角色消息路由进 agent 的收件箱。`followup()` 排队一条普通的下一个轮次提示词并唤醒驱动器；`steer()` 提交下一步输入并唤醒它；`inject()` 添加面向模型的上下文但不唤醒驱动器，因此它落在下一个被接纳的步骤中。`cancel(cause)` 中止当前活动，并在未设置 `keepInbox` 时清除待处理工作；`whenIdle()` 会在整个 agent 达到完全停稳后完成。取消期间的队列写入失败仍会中止当前工作，并把错误传给调用方。

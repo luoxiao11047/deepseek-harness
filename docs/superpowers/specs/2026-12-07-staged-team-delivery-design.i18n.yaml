@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-07-staged-team-delivery-design.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/specs/2026-12-07-staged-team-delivery-design.md
+/staged-team-delivery-design:
+  en: 1768e3b485655d34
+  zh: d9866b35f2ce1b04
+/staged-team-delivery-design/status:
+  en: cf2ab9f6ac6ff1a4
+  zh: eefdf2ef392140dd
+/staged-team-delivery-design/user-workflow:
+  en: 01924eec44c5e345
+  zh: d9e05407fb2ef2a8
+/staged-team-delivery-design/visible-deliverables:
+  en: 873c570d3603edeb
+  zh: 53db81383ded40b8
+/staged-team-delivery-design/state-and-authorization:
+  en: 9ae64aed2f4a7f3f
+  zh: 9497fbff4c103eb4
+/staged-team-delivery-design/persistence-and-compatibility:
+  en: 459b9f7cac927e10
+  zh: 494999e0289291be
+/staged-team-delivery-design/implementation-scope:
+  en: 41e7053f4cc1ebd2
+  zh: 0739f9b0fdb364b9
+/staged-team-delivery-design/verification:
+  en: 53cc056f59bceb47
+  zh: 329b377ea4667152
