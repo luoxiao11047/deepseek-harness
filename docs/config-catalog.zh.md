@@ -4983,7 +4983,7 @@ export interface Config {
 
 - `inject`: `agents` · `agentTeams` · `llm` · `sessions` · `sessionPersistence` · `sessionQuery` · `sessionProjections` · `subagents` · `storageDomain`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/team/team-workspace/src/index.ts:42`](../packages/team/team-workspace/src/index.ts)
+- `source`: [`packages/team/team-workspace/src/index.ts:53`](../packages/team/team-workspace/src/index.ts)
 
 ```ts config-catalog
 /** Global roster defaults, continuable provider, and maximum raw events per history page. */
@@ -4996,6 +4996,16 @@ export interface Config {
   enabled?: Volatile<boolean>
   /** Default team member settings, validated by the workspace roster parser. Default: empty. */
   members?: Volatile<unknown[]>
+  /** Manager identity and private instructions for new root Sessions. */
+  manager?: Volatile<unknown>
+  /** Saved process templates available to new root Sessions. */
+  templates?: Volatile<unknown[]>
+  /** Default department directory and responsibilities. */
+  departments?: Volatile<unknown[]>
+  /** Common company instructions and knowledge guidance adopted by new work. */
+  company?: Volatile<unknown>
+  /** Department-specific guidance, resources and exact workflow references for new work. */
+  departmentProfiles?: Volatile<unknown[]>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-team-workspace -->
@@ -5864,10 +5874,10 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-team-workspace`
 
 - `inject`: `agents` · `subagents` · `systemPrompt` · `teamWorkspace` · `tools`
-- `source`: [`packages/team/tool-team-workspace/src/index.ts:22`](../packages/team/tool-team-workspace/src/index.ts)
+- `source`: [`packages/team/tool-team-workspace/src/index.ts:23`](../packages/team/tool-team-workspace/src/index.ts)
 
 ```ts config-catalog
-/** Existing tools a composition offers to role-team participants. */
+/** Exact tool names a composition authorizes for role-team participants. */
 export interface Config {
   /** Tools for managing assignments, communications and progress. */
   coordinatorTools: string[]

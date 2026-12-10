@@ -3,7 +3,7 @@ import type { SessionEvent, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { z } from 'zod'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
-import type { TeamWorkspaceView, TeamAssignment, TeamMemberId, TeamReview } from './types.ts'
+import type { TeamWorkspaceView, TeamAssignment, TeamMemberId, TeamProfileSettings, TeamReviewView, TeamWorkflowPreparation } from './types.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { MemberCapabilities } from './capabilities.ts'
 import * as schema from './schemas.ts'
@@ -21,7 +21,7 @@ export const DISPATCH_MARKER_PREFIX = 'Workspace dispatch: '
  */
 export const validateDeliveryReview = (
   view: TeamWorkspaceView,
-  review: TeamReview,
+  review: TeamReviewView,
   assignments: readonly TeamAssignment[],
 ): void => {
   const fail = (message: string, code = 'INVALID_REVIEW'): never => {
@@ -29,17 +29,18 @@ export const validateDeliveryReview = (
   }
   if (!review.stage) {
     if (view.delivery) fail('Staged delivery requires an explicit review stage', 'STAGE_REQUIRED')
-    if (review.baseRevision !== undefined || review.artifacts !== undefined || review.reports !== undefined ||
-      review.deliveryRound !== undefined) fail('Review evidence requires an explicit stage')
-    return
+    if (review.scope === undefined && (review.baseRevision !== undefined || review.artifacts !== undefined ||
+      review.reports !== undefined || review.deliveryRound !== undefined)) fail('Review evidence requires an explicit stage')
   }
   if (view.review?.stage === 'acceptance' && view.review.status === 'approved' && review.stage === 'acceptance')
     fail('Final delivery is complete; propose new architecture or a prototype before further acceptance', 'DELIVERY_FROZEN')
   const known = new Set(view.members.map(member => member.id))
   if (review.artifacts?.some(artifact => !known.has(artifact.memberId)) ||
     review.reports?.some(report => !known.has(report.memberId))) fail('Review authors must be configured roster members')
+  if (review.stage === undefined) return
   switch (review.stage) {
     case 'architecture': {
+      if (review.scope !== undefined) break
       const kinds = new Set(review.artifacts?.map(artifact => artifact.kind))
       if (review.baseRevision !== undefined || review.deliveryRound !== undefined || review.reports !== undefined ||
         review.artifacts?.length !== 3 || !kinds.has('product-architecture') ||
@@ -76,15 +77,34 @@ export const validateDeliveryReview = (
 /** Serializable root-owned projection checkpoint. */
 export interface WorkspaceState {
   inherited: number
+  revokedParents?: string[]
+  managed?: boolean
   selected: boolean
   assignments: TeamAssignment[]
   safeReservations: string[]
   repairRequired: boolean
+  preparedWorkflow?: TeamWorkflowPreparation
   acceptedCapabilities?: { memberId: TeamMemberId; capabilities: MemberCapabilities; sessionId: SessionId }
   received?: { senderId: string; marker: string }
   queued?: { senderId: string; marker: string }
   resumable?: { senderId: string; marker: string; usedRequests: string[] }
-  view: TeamWorkspaceView
+  view: Omit<TeamWorkspaceView, 'workflowAssignments'>
+}
+
+/**
+ * Publish current-workflow task associations without adding derived fields to the checkpoint.
+ * @param state - Registered workspace state containing durable assignments and decisions.
+ * @returns Existing view without a workflow, otherwise its accepted associations in assignment order; linear in assignment count.
+ */
+export const projectWorkspaceView = (state: WorkspaceState): TeamWorkspaceView => {
+  const { view, assignments } = state
+  const workflow = view.workflow
+  if (!workflow) return view
+  return { ...view, workflowAssignments: assignments.flatMap(row =>
+    row.status === 'accepted' && row.taskId && row.request.workflow?.instanceId === workflow.id
+      ? [{ memberId: row.request.memberId, sessionId: row.sessionId, taskId: row.taskId,
+        attempt: row.request.workflow.attempt, ...row.request.parentTaskId ? { parentTaskId: row.request.parentTaskId } : {} }]
+      : []) }
 }
 
 /** Select the delivery marker emitted by a coordinator's dispatch operation. */
@@ -195,20 +215,78 @@ function apply(state: WorkspaceState, event: SessionEvent): WorkspaceState {
           ? state
           : { ...state, view: { ...view, enabled, revision: view.revision + 1 } }
       }
-      case 'workspace-team/configure': {
-        const record = schema.roster.parse(event.data)
+      case 'workspace-team/process-prepared': {
+        const pending = schema.preparedWorkflow.parse(event.data)
+        const prior = view.workflow
+        if (prior?.status !== 'running' || pending.baseRevision !== view.revision ||
+          pending.target.id !== prior.id || pending.target.attempt !== prior.attempt ||
+          pending.target.reviewRevision !== prior.reviewRevision || !['running', 'completed'].includes(pending.target.status) ||
+          Object.entries(prior.data).some(([key, value]) => pending.target.data[key] !== value) ||
+          !isDeepStrictEqual(pending.target.graph, prior.graph) || !isDeepStrictEqual(pending.target.template, prior.template))
+          throw new Error('Prepared progress requires the current running workflow version')
+        return { ...state, preparedWorkflow: pending }
+      }
+      case 'workspace-team/process': {
+        const workflow = schema.processInstance.parse(event.data)
+        const prior = view.workflow
+        if (!prior || prior.id !== workflow.id) {
+          if (workflow.status !== 'proposed' || workflow.attempt !== 1 || workflow.reviewRevision !== undefined ||
+            workflow.nodes.some(node => node.status !== 'waiting')) throw new Error('New process requires an unapproved proposal')
+        } else {
+          if (!isDeepStrictEqual(workflow.template,prior.template) || !isDeepStrictEqual(workflow.graph,prior.graph))
+            throw new Error('An accepted process version cannot change')
+          if (workflow.status === 'returned') {
+            if (prior.status !== 'running' || workflow.attempt !== prior.attempt + 1)
+              throw new Error('Returning a process requires a new attempt')
+          } else if (prior.status === 'completed' || workflow.status === 'proposed' || workflow.attempt !== prior.attempt ||
+            workflow.reviewRevision === undefined) throw new Error('Invalid process approval or attempt')
+          if (prior.status === 'running' && workflow.status !== 'returned' && workflow.nodes.some((node,index) => {
+            const old = prior.nodes[index]
+            if (old?.reviewTasks && (old.evidence !== node.evidence || !isDeepStrictEqual(old.reviewTasks,node.reviewTasks)))
+              return true
+            if (workflow.graph.nodes[index]?.reviewRequired && node.status === 'completed' && !old?.reviewTasks) return true
+            return (old?.status === 'completed' || old?.status === 'skipped') && !isDeepStrictEqual(old,node)
+          })) throw new Error('Completed activity changed within one attempt')
+        }
+        const { preparedWorkflow: _consumed, ...rest } = state
+        return { ...rest, view: { ...view, revision: view.revision + 1, workflow } }
+      }
+      case 'workspace-team/management':
+      case 'workspace-team/configure':
+      case 'workspace-team/organization': {
+        if (state.managed && event.type !== 'workspace-team/management') throw new Error('Management settings require a full snapshot')
+        if (event.type === 'workspace-team/configure' && view.departments !== undefined)
+          throw new Error('An established organization requires a complete department snapshot')
+        const record: TeamProfileSettings = event.type === 'workspace-team/management' ? schema.profileSettings.parse(event.data)
+          : event.type === 'workspace-team/organization'
+            ? schema.organization.parse(event.data) : schema.roster.parse(event.data)
         const members = record.members.map((member) => {
           const prior = view.members.find(row => row.id === member.id)
-          return prior?.sessionId ? { ...prior, ...member } : member
+          if (!prior?.sessionId) return member
+          const { departmentId: _departmentId, avatar: _avatar, ...priorConfig } = prior
+          return { ...priorConfig, ...member }
         })
+        const removedHeads = view.departments?.filter(old => old.leaderMemberId &&
+          !record.departments?.some(row => row.id === old.id && row.leaderMemberId === old.leaderMemberId))
+        const revoked = state.assignments.filter(row => removedHeads?.some(old => old.leaderMemberId === row.request.memberId))
+        const { manager: _manager, templates: _templates, ...previous } = view
         return {
           ...state,
+          ...(event.type === 'workspace-team/management' && { managed:true }),
+          ...(revoked.length && {
+            revokedParents:[...new Set([...(state.revokedParents ?? []), ...revoked.map(row => row.request.requestId)])],
+          }),
           selected: record.enabled,
-          view: { ...view, revision: view.revision + 1, enabled: record.enabled, members },
+          view: {
+            ...previous, ...record, revision: view.revision + 1, enabled: record.enabled, members,
+            ...(record.departments !== undefined && { departments: record.departments }),
+          },
         }
       }
-      case 'workspace-team/review': {
-        const review = schema.review.parse(event.data)
+      case 'workspace-team/review':
+      case 'workspace-team/deliverable-review': {
+        const review = event.type === 'workspace-team/deliverable-review'
+          ? schema.deliverableReview.parse(event.data) : schema.review.parse(event.data)
         if (
           review.status === 'pending'
             ? review.revision !== (view.review?.revision ?? 0) + 1
@@ -239,7 +317,13 @@ function apply(state: WorkspaceState, event: SessionEvent): WorkspaceState {
         }
         const repairRequired = review.stage === 'acceptance' && review.status === 'changes-requested'
           ? true : review.stage !== 'acceptance' && review.status === 'pending' ? false : state.repairRequired
-        return { ...state, repairRequired, view: { ...view, revision: view.revision + 1, review, ...(delivery && { delivery }) } }
+        let workflow = view.workflow
+        if (review.status === 'pending' && workflow?.status === 'running') {
+          workflow = { ...workflow, status:'returned', attempt:workflow.attempt + 1, data:{},
+            nodes:workflow.graph.nodes.map(node => ({ nodeId:node.id,status:'waiting' })) }
+        }
+        return { ...state, repairRequired, view: { ...view, revision: view.revision + 1, review,
+          ...(workflow && { workflow }), ...(delivery && { delivery }) } }
       }
       case 'workspace-team/assignment': {
         const next = schema.assignment.parse(event.data)
@@ -247,7 +331,8 @@ function apply(state: WorkspaceState, event: SessionEvent): WorkspaceState {
           (next.status === 'delivering' || next.status === 'accepted' || next.status === 'uncertain') &&
           (!next.deliveryToken || !next.taskId)) throw new Error('Staged task delivery requires its task and delivery token')
         const prior = state.assignments.find(row => row.request.requestId === next.request.requestId)
-        if (prior && (!isDeepStrictEqual(prior.request, next.request) || prior.deliveryRound !== next.deliveryRound))
+        if (prior && (!isDeepStrictEqual(prior.request, next.request) || prior.deliveryRound !== next.deliveryRound ||
+          prior.delegatedBy !== next.delegatedBy))
           throw new Error('Assignment identity or delivery round changed')
         if (view.delivery && !prior) {
           if (next.request.phase === 'planning') {
@@ -283,7 +368,7 @@ function apply(state: WorkspaceState, event: SessionEvent): WorkspaceState {
         }
         const { recoveryRequestId: _previous, ...config } = member
         const recoverable = assignments.findLast(row => row.request.memberId === member.id &&
-          (row.status === 'reserved' || (view.delivery !== undefined && row.status === 'ready') ||
+          (row.status === 'reserved' || ((view.delivery !== undefined || !!row.request.workflow || !!row.request.parentTaskId) && row.status === 'ready') ||
             row.status === 'delivering' || row.status === 'uncertain'))
         const members = view.members.map(row =>
           row === member
@@ -314,20 +399,23 @@ function apply(state: WorkspaceState, event: SessionEvent): WorkspaceState {
 /** Session-owned projection. Forks begin with an independent roster. */
 export const workspaceProjection = {
   key: 'teamWorkspace',
-  stateVersion: 5,
+  stateVersion: 8,
   stateSchema: z.strictObject({
     inherited: z.number().int().nonnegative(),
     selected: z.boolean(),
+    revokedParents: z.array(z.string()).exactOptional(),
+    managed: z.boolean().exactOptional(),
     assignments: z.array(schema.assignment),
     safeReservations: z.array(z.string()),
     repairRequired: z.boolean(),
+    preparedWorkflow: schema.preparedWorkflow.exactOptional(),
     acceptedCapabilities: schema.capabilitySnapshot.required({ sessionId: true }).exactOptional(),
     received: z.strictObject({ senderId: z.string(), marker: z.string() }).exactOptional(),
     queued: z.strictObject({ senderId: z.string(), marker: z.string() }).exactOptional(),
     resumable: z
       .strictObject({ senderId: z.string(), marker: z.string(), usedRequests: z.array(z.string()) })
       .exactOptional(),
-    view: schema.view,
+    view: schema.stateView,
   }),
   init: (_header: { readonly id: string }, inherited: SessionLogOffset): WorkspaceState => ({
     inherited,
@@ -338,5 +426,5 @@ export const workspaceProjection = {
     view: { enabled: false, revision: 0, members: [] },
   }),
   apply,
-  wire: { viewSchema: schema.view, view: (state: WorkspaceState) => state.view },
+  wire: { viewSchema: schema.view, view: projectWorkspaceView },
 } satisfies ProjectionDefinition<'teamWorkspace', WorkspaceState>

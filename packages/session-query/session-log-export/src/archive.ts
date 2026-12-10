@@ -26,6 +26,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {
   AttachmentStore, FileAttachmentRef, ImageAttachmentRef,
 } from '@deepseek-ai/dsh-attachment'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { SessionLineageNode, SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import { sessionFormatLogFilename } from '@deepseek-ai/dsh-session-format'
@@ -221,6 +222,20 @@ function collectAttachmentRefs(
   }
 }
 
+/** Collect only validated avatar references in an accepted organization snapshot. */
+function collectAvatarRef(record: unknown, images: Map<string, ImageAttachmentRef>): void {
+  if (typeof record !== 'object' || record === null || !('avatar' in record)) return
+  const value = record.avatar
+  if (typeof value !== 'object' || value === null) return
+  const { attachmentId, mediaType, bytes, width, height } = value as Record<string, unknown>
+  if (typeof attachmentId !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(attachmentId)
+    || (mediaType !== 'image/png' && mediaType !== 'image/jpeg' && mediaType !== 'image/webp' && mediaType !== 'image/gif')
+    || typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes <= 0
+    || typeof width !== 'number' || !Number.isSafeInteger(width) || width <= 0
+    || typeof height !== 'number' || !Number.isSafeInteger(height) || height <= 0) return
+  images.set(attachmentId, { attachmentId: AttachmentId(attachmentId), mediaType, bytes, width, height })
+}
+
 /**
  * Collect references only from declared first-party content fields and completed
  * Assistant blocks. Unknown events and unrelated payload fields remain opaque.
@@ -243,9 +258,17 @@ function collectEventAttachmentRefs(
     inserted?: unknown
     summary?: unknown
     rawOutput?: unknown
+    manager?: unknown
+    members?: unknown
     stream?: Array<{ type?: unknown; chunk?: { type?: unknown; block?: unknown } }>
   }
   switch (row.type) {
+    case 'workspace-team/management':
+      collectAvatarRef(carrier.manager, images)
+      if (Array.isArray(carrier.members)) {
+        for (const member of carrier.members) collectAvatarRef(member, images)
+      }
+      return
     case 'user/message': case 'tool/ptc-dispatch':
       collectAttachmentRefs(carrier.content, images, files)
       return

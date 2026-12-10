@@ -171,6 +171,14 @@ export interface UpdateTeamTaskRequest {
   readonly owner?: SessionId
 }
 
+/** User-service retirement of one unfinished task held by an inactive member. */
+export interface RetireTeamTaskRequest {
+  readonly taskId: TeamTaskId
+  readonly expectedRevision: number
+  /** Exact owner whose stopped assignment the user inspected. */
+  readonly ownerId: SessionId
+}
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /** User-selected Team mode; child Agents use the selection of their runtime root. */

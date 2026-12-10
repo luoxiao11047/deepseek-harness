@@ -19,8 +19,8 @@ services:
       DSH_HOME: /data/dsh
       XDG_CACHE_HOME: /data/cache
       NARB_DISABLE_NATIVE_CACHE: "1"
-      DSH_WEB_PUBLIC_URL: ${DSH_WEB_PUBLIC_URL:-https://shukei.cn/dsh/}
-      DSH_WEB_TRUSTED_HOST: ${DSH_WEB_TRUSTED_HOST:-shukei.cn}
+      DSH_WEB_PUBLIC_URL: ${DSH_WEB_PUBLIC_URL:-https://example.com/dsh/}
+      DSH_WEB_TRUSTED_HOST: ${DSH_WEB_TRUSTED_HOST:-example.com}
       DSH_WEB_HOST_PORT: ${DSH_WEB_HOST_PORT:-3080}
     volumes:
       - ${DSH_STATE_DIR:-/var/lib/dsh-team-docker}:/data

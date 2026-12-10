@@ -83,7 +83,7 @@ export const MemberMcpEditor = ({ source, peers, disabled, accept, close, t }: M
 
   return (
     <Modal open title={t(source ? 'mcp.edit' : 'mcp.add')} closeLabel={t('close')} onClose={close}
-      className={css.capabilityDialog ?? ''} footer={(
+      className={css.capabilityDialog ?? ''} contentClassName={css.memberEditorContent ?? ''} footer={(
         <><Button onClick={close}>{t('cancel')}</Button>
           <Button variant="primary" disabled={disabled} onClick={confirm}>{t('resource.confirm')}</Button></>
       )}>

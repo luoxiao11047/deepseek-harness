@@ -553,6 +553,33 @@ describe('results of a dispatched call', () => {
 })
 
 describe('include()', () => {
+  it('applies pending allow names to live additions in an inherited included registry', async () => {
+    const ctx = await mount()
+    const preset = await presetScope(ctx)
+    const { scope, agent } = await agentScope(ctx, 'child', preset.key)
+    const source = new NativeToolRegistry()
+    preset.scope.ctx.tools.include(source)
+    scope.ctx.tools.restrict({ allow: ['later'] }, { allowPendingNames: true })
+
+    expect(ToolStep.capture(ctx.tools, agent).declarations).toEqual([])
+    const remove = source.register(tool('later', 'included installation'))
+    source.register(tool('blocked'))
+    const step = ToolStep.capture(ctx.tools, agent)
+    expect(names(step.declarations)).toEqual(['later'])
+    expect((await ctx.systemPrompt.assemble({ scope: agent, toolStep: step })).tools.map(t => t.name))
+      .toEqual(['later'])
+    expect(text(await call(ctx, 'later', agent, step))).toBe('included installation')
+    expect((await call(ctx, 'blocked', agent)).error?.info?.code).toBe('UNKNOWN_TOOL')
+
+    remove()
+    expect(ctx.tools.getAll(agent)).toEqual([])
+    expect((await call(ctx, 'later', agent, step)).error?.info?.code).toBe('UNKNOWN_TOOL')
+    source.register(tool('later', 'included reinstallation'))
+    expect(text(await call(ctx, 'later', agent, ToolStep.capture(ctx.tools, agent)))).toBe('included reinstallation')
+    expect(names(ctx.tools.getAll(agent))).toEqual(['later'])
+    expect(names(ctx.tools.getAll(preset.key))).toEqual(['blocked', 'later'])
+  })
+
   it('reads a source registry live and stops at disposal', async () => {
     const ctx = await mount()
     const source = new NativeToolRegistry()

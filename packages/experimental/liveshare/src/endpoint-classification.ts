@@ -245,9 +245,17 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'agentTeams/setEnabled': 'owner-only', // owner Team mode
   'teamWorkspace/configure': 'owner-only', // owner roster and model selection
   'teamWorkspace/decideReview': 'owner-only', // owner requirements decision
+  'teamWorkspace/decideNode': 'owner-only', // owner workflow approval
   'teamWorkspace/history': 'owner-only', // aggregate participant conversations
+  'teamWorkspace/proposeWorkflow': 'owner-only', // owner process plan
+  'teamWorkspace/readAvatar': 'owner-only', // private profile identity images
+  'teamWorkspace/readSessionAvatar': 'owner-only', // private organization history
   'teamWorkspace/releaseAssignment': 'owner-only', // owner reconciles uncertain delivery
+  'teamWorkspace/retireWorkflowTask': 'owner-only', // owner retires stopped workflow assignments
   'teamWorkspace/stop': 'owner-only', // owner coordinator and member work
+  'teamWorkspace/startWorkflow': 'owner-only', // owner plan authorization
+  'teamWorkspace/uploadAvatar': 'owner-only', // owner profile image admission
+  'teamWorkspace/validateWorkflowTemplate': 'owner-only', // owner process configuration
   'schedule/catalog': 'owner-only', // owner schedules
   'schedule/create': 'owner-only', // owner schedules
   'schedule/deliveryLimits': 'owner-only', // owner schedules

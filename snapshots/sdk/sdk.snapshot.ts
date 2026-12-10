@@ -12,7 +12,7 @@
 import { existsSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, delimiter, join } from 'node:path'
+import { basename, delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
@@ -65,7 +65,8 @@ import {
   type SdkUserQuestionRequest,
   type SdkUserQuestionResult,
 } from '@deepseek-ai/dsh-sdk-client'
-import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
+import { logPath } from '../../packages/session/session-persistence-jsonl/src/format.ts'
 import { deriveReplayScript, parseSessionLog } from '@deepseek-ai/dsh-llm-replay'
 import { startHttpMcpFixture } from '../../packages/mcp/mcp-client/tests/http-fixture.ts'
 
@@ -108,6 +109,8 @@ function dirOf(url: string): string {
 }
 
 interface SdkAssertions {
+  /** Resume the persisted company workflow at its prepared progress record. */
+  resumePreparedWorkflow?: boolean
   /** Client decisions for the internal approval protocol recording. */
   approvalOutcomes?: readonly ('allowed-once' | 'rejected')[]
   /** Additional profile patches applied after the shared composition. */
@@ -151,6 +154,14 @@ interface SdkAssertions {
 }
 
 const SDK_ASSERTIONS: Readonly<Record<string, SdkAssertions>> = {
+  'company-workflow-recovery': {
+    resumePreparedWorkflow: true,
+    patches: [fileURLToPath(new URL('./company-workflow-recovery/runtime.cordis.yml', import.meta.url))],
+  },
+  'company-team-review': {
+    expectedFinalResponse: 'COMPANY_REVIEW_PENDING',
+    patches: [fileURLToPath(new URL('./company-team-review/runtime.cordis.yml', import.meta.url))],
+  },
   'role-team-review': {
     expectedFinalResponse: 'ROLE_TEAM_REVIEW_PENDING',
     patches: [fileURLToPath(new URL('./role-team-review/runtime.cordis.yml', import.meta.url))],
@@ -159,7 +170,9 @@ const SDK_ASSERTIONS: Readonly<Record<string, SdkAssertions>> = {
       send_message: ['agent', 'message'],
       team_task_get: ['task_id'],
       team_task_list: [],
+      team_workspace_advance_workflow: ['expected_revision', 'instance_id', 'attempt'],
       team_workspace_dispatch: ['member_id', 'phase', 'subject', 'description', 'request_id'],
+      team_workspace_propose_workflow: ['expected_revision'],
       team_workspace_read: [],
       team_workspace_request_review: ['expected_revision', 'content'],
       wait_agent: [],
@@ -531,6 +544,36 @@ async function hydrateReplayFixtures(scenario: CorpusScenario, cwd: string): Pro
   }))
 }
 
+/** Place both persisted Sessions at the point before workflow progress publication. */
+async function seedPreparedWorkflow(
+  sessionsRoot: string,
+  rootId: string,
+  contents: readonly string[],
+): Promise<unknown> {
+  const hydrated = contents.map(log => records(log
+    .replaceAll('{{session:1}}', rootId)
+    .replaceAll('{{session:2}}', 'fixture-member-session')
+    .replace(/\{\{(id|message):([1-9]\d*)\}\}/gu, (_token, type: string, ordinal: string) =>
+      `00000000-0000-4000-${type === 'id' ? '8000' : '8001'}-${ordinal.padStart(12, '0')}`)))
+  const root = hydrated[0]
+  if (root === undefined) throw new Error('Prepared workflow requires a recorded root Session')
+  const boundary = root.findLastIndex(event => event.type === 'workspace-team/process-prepared')
+  const checkpoint = root[boundary]
+  const target = (checkpoint?.data as JsonObject | undefined)?.target
+  expect(checkpoint?.type).toBe('workspace-team/process-prepared')
+  expect(root.at(-1)).toMatchObject({ type: 'workspace-team/process', data: target })
+  root.length = boundary + 1
+  for (const [header, ...events] of hydrated) {
+    if (typeof header?.id !== 'string' || typeof header.createdAt !== 'number')
+      throw new Error('Prepared workflow requires persisted Session headers')
+    const path = logPath(sessionsRoot, undefined, SessionId(header.id), 'none')
+    await mkdir(dirname(path), { recursive: true })
+    const rows = events.map((event, seq) => ({ ...event, seq, time: header.createdAt }))
+    await writeFile(path, [header, ...rows].map(row => JSON.stringify(row)).join('\n') + '\n')
+  }
+  return target
+}
+
 /**
  * Normalize the SDK-visible notification stream: embedded `session.event`
  * envelopes get the session-log treatment (times zeroed, headers tokenized),
@@ -900,7 +943,7 @@ async function runScenario(scenario: CorpusScenario, contextBudget?: ContextBudg
   })
   const [parentFixture, ...childFixtures] = replayFixtures
   const recordedActions = sdkActions(primaryFixture, assertions.replayStandaloneCommands === true)
-  const actions = scenario.name === 'serial-created'
+  const actions = assertions.resumePreparedWorkflow ? [] : scenario.name === 'serial-created'
     ? recordedActions.filter(action => action.kind === 'turn' && action.content !== undefined)
     : recordedActions
   const resumeReplayFile = scenario.name === 'session-resume' && !recording
@@ -987,6 +1030,9 @@ async function runScenario(scenario: CorpusScenario, contextBudget?: ContextBudg
         return { outcome }
       })
     }
+    const resumeTarget = assertions.resumePreparedWorkflow
+      ? await seedPreparedWorkflow(sessionsRoot, sessionId, fixtureContents)
+      : undefined
     await harness.start()
     let subscription = harness.client.subscribeSessionTree(sessionId)
     const titleSubscription = assertions.waitForProviderTitle === true
@@ -1006,6 +1052,19 @@ async function runScenario(scenario: CorpusScenario, contextBudget?: ContextBudg
     }
     try {
       let session = harness.session(sessionId)
+      if (assertions.resumePreparedWorkflow) {
+        const resumed = await harness.resumeSession(sessionId)
+        expect(resumed.id).toBe(sessionId)
+        for (let notice = subscription.tryNext(); notice !== undefined; notice = subscription.tryNext()) {
+          notifications.push(notice)
+          observe(notice)
+        }
+        const workflowTargets = notifications.flatMap(notification => {
+          const event = notificationEvent(notification)
+          return event?.type === 'workspace-team/process' ? [event.data] : []
+        })
+        expect(workflowTargets).toEqual([resumeTarget])
+      }
       for (const action of actions) {
         if (action.kind === 'command') {
           const execution = await session.run(assertions.commandAttachments === true ? [
@@ -1132,7 +1191,7 @@ async function runScenario(scenario: CorpusScenario, contextBudget?: ContextBudg
       if (scenario.name === 'serial-created') {
         await harness.client.request('session/wait', { sessionId })
       }
-      for (const type of postActionEventTypes(primaryFixture)) {
+      for (const type of assertions.resumePreparedWorkflow ? [] : postActionEventTypes(primaryFixture)) {
         await waitForRootEvent(subscription, sessionId, event => event.type === type, observe)
       }
     } finally {
@@ -1318,8 +1377,9 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
   })
 
   for (const scenario of sdkScenarios) {
-    const scenarioTest = recording
-      && (scenario.manifest.recording === 'authored' || scenario.manifest.sessionFormat !== undefined)
+    const assertions = SDK_ASSERTIONS[scenario.name] ?? {}
+    const scenarioTest = (assertions.resumePreparedWorkflow && (recording || refreshing))
+      || (recording && (scenario.manifest.recording === 'authored' || scenario.manifest.sessionFormat !== undefined))
       ? it.skip
       : it
     scenarioTest(`${mode}s ${scenario.name} through dsh --profile ${scenario.manifest.profile}`, async () => {
@@ -1328,7 +1388,6 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
       const notificationsExpectedPath = join(scenarioDir, retained ? 'notifications.current.expected.jsonl' : 'notifications.expected.jsonl')
       const resultExpectedPath = join(scenarioDir, 'result.expected.json')
       const hasWireGoldens = existsSync(notificationsExpectedPath) || existsSync(resultExpectedPath)
-      const assertions = SDK_ASSERTIONS[scenario.name] ?? {}
       const writesSessionFixtures = writesCurrentSessionFixtures(scenario.manifest, sessionWriteMode)
 
       let files = await fixtureFiles(scenario)
@@ -1829,7 +1888,10 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
       const actualSnapshots = normalizeSessionSnapshots(ordered.map(log => log.content), actualContext, { nativeWriterOutput: true })
       const expectedSnapshots = normalizeSessionSnapshots(expectedContents, expectedContext, { nativeWriterOutput: true })
       expect(actualSnapshots.map(records), `${scenario.name}: sessions`).toEqual(expectedSnapshots.map(records))
-      await verifyHeaders(scenario, ordered, actualContext, assertions.dshSdkChild?.agentConfig)
+      // Resume compares the stored prefix and its appended events without a new model request.
+      if (!assertions.resumePreparedWorkflow) {
+        await verifyHeaders(scenario, ordered, actualContext, assertions.dshSdkChild?.agentConfig)
+      }
 
       // Genuine SDK protocol cases retain their secondary wire projections.
       const finalResult = results.at(-1)
@@ -1848,6 +1910,28 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
         )
           .toEqual(notificationComparisonRecords(expectedNotifications, expectedContents))
         expect(normalizedResult).toBe(await readFile(resultExpectedPath, 'utf8'))
+      }
+
+      if (scenario.name === 'company-team-review') {
+        const events = notifications.flatMap(notification => {
+          const event = notificationEvent(notification)
+          return event === undefined ? [] : [event]
+        })
+        const parent = ordered[0]
+        if (parent === undefined) throw new Error('company-team-review: missing persisted root Session')
+        expect(assembledToolRequirements(parent).skill).toEqual(['name'])
+        expect(records(parent.content).filter(event => event.type === 'workspace-team/management')).toMatchObject([
+          { data: { manager: { name: 'General manager' },
+            departments: [{ id: 'finance', responsibilities: 'Prepare cash-flow forecasts and verify financial evidence.', leaderMemberId: 'researcher' }] } },
+        ])
+        expect(events.filter(event => event.type === 'workspace-team/process')).toMatchObject([
+          { data: { status: 'proposed', attempt: 1, graph: { nodes: [
+            { id: 'Start', kind: 'start' }, { id: 'OwnerReview', kind: 'agent', reviewRequired: true }, { id: 'End', kind: 'end' },
+          ] } } },
+        ])
+        expect(events.filter(event => event.type === 'workspace-team/deliverable-review')).toMatchObject([
+          { data: { scope: { label: 'Quarterly cash-flow plan' }, artifacts: [{ kind: 'cash-flow-report' }], status: 'pending' } },
+        ])
       }
 
       if (scenario.name === 'system-prompt-in-history') {
@@ -1917,7 +2001,10 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
           { kind: 'completed' },
         ])
       }
-      if (ordered.length > 1 && assertions.dshSdkChild === undefined) {
+      if (assertions.resumePreparedWorkflow) {
+        expect(observedMethods.has('subagent.started')).toBe(false)
+        expect(observedMethods.has('subagent.finished')).toBe(false)
+      } else if (ordered.length > 1 && assertions.dshSdkChild === undefined) {
         expect(observedMethods.has('subagent.started')).toBe(true)
         expect(observedMethods.has('subagent.finished')).toBe(true)
         for (const notification of notifications.filter(item => item.method === 'subagent.finished')) {

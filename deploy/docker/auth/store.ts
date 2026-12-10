@@ -3,6 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { ADMIN_USERNAME, MAX_PASSWORD_BYTES } from './constants.ts'
 
 const SCHEMA_VERSION = 1
 const SALT_BYTES = 32
@@ -12,7 +13,6 @@ const SCRYPT_BLOCK_SIZE = 8
 const SCRYPT_PARALLELISM = 3
 const SCRYPT_MAX_MEMORY = 64 * 1024 * 1024
 const SESSION_BYTES = 32
-const MAX_PASSWORD_BYTES = 1024
 const MAX_USERNAME_LENGTH = 128
 const SESSION_PATTERN = /^[A-Za-z0-9_-]{43}$/u
 
@@ -100,6 +100,37 @@ export class AccountStore {
   /** Whether an operator has provisioned at least one login account. */
   get hasAccounts(): boolean {
     return this.database.prepare('SELECT username FROM accounts LIMIT 1').get() !== undefined
+  }
+
+  /**
+   * Create the administrator only while the database has no accounts.
+   * @param password - manually supplied initial password, bounded by UTF-8 bytes.
+   * @returns true when this call created admin; false when any account already exists.
+   */
+  async initializeAdmin(password: string): Promise<boolean> {
+    if (password.length === 0 || Buffer.byteLength(password) > MAX_PASSWORD_BYTES) {
+      throw new Error('Initial password exceeds provisioning limits')
+    }
+    if (this.hasAccounts) return false
+    const salt = randomBytes(SALT_BYTES)
+    const hash = await derivePassword(password, salt)
+    try {
+      this.database.exec('BEGIN IMMEDIATE')
+      try {
+        const occupied = this.hasAccounts
+        if (!occupied) {
+          this.database.prepare('INSERT INTO accounts (username, salt, password_hash) VALUES (?, ?, ?)')
+            .run(ADMIN_USERNAME, salt, hash)
+        }
+        this.database.exec('COMMIT')
+        return !occupied
+      } catch (error) {
+        this.database.exec('ROLLBACK')
+        throw error
+      }
+    } finally {
+      hash.fill(0)
+    }
   }
 
   /**

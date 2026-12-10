@@ -38,7 +38,9 @@ kind: "package-reference"
 
 Session 作用域的 `conversation.chat.after` 列表插槽允许插件在主聊天消息流后、Markdown 导航代理内展示内容。贡献方提供自身数据和控件，不增加模型输入。
 
-Session 作用域的 `conversation.chat.turn.after` 列表插槽将功能内容放在已加载轮次的最后一个可见节点或过程分组之后、下一轮输入之前。其 owner 数据包含当前 `turn`、可选的 `nextTurn`，以及标识首个已加载轮次的 `first`。贡献内容与消息流共用滚动区域和 Markdown 导航代理；贡献方提供自身读模型，不复制 Session 事件，也不增加模型输入。
+Session 作用域的 `conversation.chat.flow.interval` 列表插槽将功能内容放在可见根内容消息之间及最新消息之后。其 owner 数据包含可选的时间戳 `from` 和 `until`，表示半开区间 `[from, until)`；首个区间没有 `from`，最后一个区间没有 `until`。根消息保留记录顺序，区间切点不递减，时间相同的贡献内容放在根消息之后。`first` 标识最早的区间，供贡献方只显示一次共享历史加载控件。贡献内容位于折叠的过程分组之外，与消息流共用滚动区域和 Markdown 导航代理；贡献方提供自身读模型，不复制 Session 事件，也不增加模型输入。
+
+Session 作用域的 `conversation.chat.assistant.author` 单项插槽可在助手回复上方显示作者名称和头像。贡献方通过标准属性 `sessionId` 解析作者，并负责图片加载和回退展示。
 
 已发送的普通文件附件保留草稿中的[文件卡片圆角](../../../docs/ui-radius.zh.md#radius-scale)。
 

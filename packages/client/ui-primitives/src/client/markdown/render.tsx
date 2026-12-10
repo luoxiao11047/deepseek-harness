@@ -29,6 +29,7 @@ import { renderTexToReact } from './katex.tsx'
 import type {} from './math.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
 import { useMarkdownDelegate } from './MarkdownDelegate.tsx'
+import { useMarkdownFenceDecoration } from './MarkdownFenceDecorator.tsx'
 import { HoverCard } from '../HoverCard.tsx'
 import { DraggableImage } from '../DraggableImage.tsx'
 import { ImageLightbox } from '../ImageLightbox.tsx'
@@ -456,13 +457,17 @@ function MarkdownFenceSeat({ lang, meta, code, streaming, labels }: {
   readonly labels: MarkdownCodeLabels
 }): ReactNode {
   const { renderCode } = useMarkdownDelegate()
+  const decorate = useMarkdownFenceDecoration()
+  const fence = { lang: lang.toLowerCase(), code, streaming, meta }
   if (renderCode !== undefined) {
     // The seat box spaces the fence among its siblings, so the delegate's blocks carry no margins of their own.
-    return <div className={css.fenceSeat}>{renderCode({ lang: lang.toLowerCase(), code, streaming, meta })}</div>
+    const content = renderCode(fence)
+    return <div className={css.fenceSeat}>{decorate === undefined ? content : decorate(fence, content)}</div>
   }
   // ```math fences render as display TeX once settled; while streaming they stay literal.
-  if (!streaming && lang === 'math') return <FenceMathBlock code={code} />
-  return <FenceCodeBlock lang={lang} code={code} streaming={streaming} labels={labels} />
+  const content = !streaming && lang === 'math' ? <FenceMathBlock code={code} />
+    : <FenceCodeBlock lang={lang} code={code} streaming={streaming} labels={labels} />
+  return decorate === undefined ? content : <div className={css.fenceSeat}>{decorate(fence, content)}</div>
 }
 
 /** A list is loose when it or any of its items is spread; every item then keeps its paragraphs. */

@@ -88,7 +88,12 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'workspace-team/assignment',
   'workspace-team/capabilities',
   'workspace-team/configure',
+  'workspace-team/deliverable-review',
   'workspace-team/delivery-workflow',
+  'workspace-team/management',
+  'workspace-team/organization',
+  'workspace-team/process',
+  'workspace-team/process-prepared',
   'workspace-team/review',
   'workspace/changes',
 ])

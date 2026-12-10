@@ -1,0 +1,8 @@
+version: 1
+scenario: company-team-review
+profile: sdk
+composition: sdk-upload
+recording: authored
+header:
+  class: sdk-company-team-review
+  pin: true

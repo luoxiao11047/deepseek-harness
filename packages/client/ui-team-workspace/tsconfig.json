@@ -9,6 +9,15 @@
   ],
   "references": [
     {
+      "path": "../../attachment/attachment"
+    },
+    {
+      "path": "../resources"
+    },
+    {
+      "path": "../../typert/protocol"
+    },
+    {
       "path": "../../../vendor/cordis"
     },
     {
@@ -61,6 +70,9 @@
     },
     {
       "path": "../ui-sidebar-documentpreview/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-sidebar-right"
     },
     {
       "path": "../ui-subagent"

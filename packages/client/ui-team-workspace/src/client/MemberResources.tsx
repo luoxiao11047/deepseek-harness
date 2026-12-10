@@ -1,4 +1,4 @@
-/** Member-only skills and MCP additions staged with the enclosing member draft. */
+/** Skills and MCP additions staged with the enclosing profile draft. */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { SKILL_BYTES, validateCapabilities, type MemberCapabilities, type MemberMcp } from '@deepseek-ai/dsh-team-workspace/capabilities'
 import { importSkill } from '@deepseek-ai/dsh-team-workspace/skill-bundle'
@@ -57,18 +57,50 @@ const MemberMcpRow = ({ server, locked, t, editServer, requestRemoval, changeEna
   )
 }
 
-/** Capability values and actions remain private to one member edit. */
+type Preview = { department: string; inherited: MemberCapabilities; effective: MemberCapabilities | null }
+
+const EffectiveResources = ({ preview, personal, t }: PropsLocale<typeof NS> & { preview: Preview; personal: MemberCapabilities }) => {
+  const { department, inherited, effective } = preview
+  const sections = effective === null ? [] : (['skills', 'mcp'] as const).map(kind => ({
+    kind,
+    resources: effective[kind],
+    inherited: new Set(inherited[kind].map(resource => resource.name)),
+    personal: new Set(personal[kind].map(resource => resource.name)),
+  }))
+  return <section className={css.editorSection} aria-label={t('composition.resources')}>
+    <h3>{t('composition.resources')}</h3>
+    {effective === null ? <p className={css.error} role="alert">{t('composition.previewFailed')}</p> :
+      sections.map(section => section.resources.length > 0 && <ul className={css.roster} key={section.kind}
+        aria-label={t(section.kind === 'skills' ? 'skills.title' : 'mcp.title')}>
+        {section.resources.map((resource) => {
+          const own = section.personal.has(resource.name)
+          const shared = section.inherited.has(resource.name)
+          return <li key={resource.name} className={css.member}>
+            <div className={css.identity}>
+              <strong>{resource.name}</strong>
+              <span className={css.meta}>{own && shared ? t('composition.resourceOverride', { name: department })
+                : shared ? t('composition.departmentSource', { name: department }) : t('composition.personalResource')}</span>
+            </div>
+            <span className={css.meta}>{t(resource.enabled ? 'member.active' : 'member.disabled')}</span>
+          </li>
+        })}
+      </ul>)}
+  </section>
+}
+
+/** Draft resources and actions owned by one department or employee editor. */
 export interface MemberResourcesProps extends PropsLocale<typeof NS> {
   value: MemberCapabilities | undefined
   disabled: boolean
+  preview?: Preview
   /**
-   * Stage member resources and a newly allocated credential without persisting either.
+   * Stage resources and a newly allocated credential without persisting either.
    * @param value - replacement resource draft.
    * @param key - write-only credential staged with the enclosing member.
    */
   change: (value: MemberCapabilities, key?: PendingMcpKey) => void
   /**
-   * Prevent closing or saving the member while its selected file is being read.
+   * Prevent closing or saving the editor while its selected file is being read.
    * @param busy - whether a skill import is in progress.
    */
   busyChanged: (busy: boolean) => void
@@ -76,10 +108,10 @@ export interface MemberResourcesProps extends PropsLocale<typeof NS> {
 
 /**
  * Import skill files and stage independent resource toggles, edits and removals.
- * @param props - member-owned capability draft and localized actions.
+ * @param props - capability draft, optional effective resources and localized actions.
  * @returns skill and MCP configuration sections.
  */
-export const MemberResources = ({ value, disabled, change, busyChanged, t }: MemberResourcesProps) => {
+export const MemberResources = ({ value, disabled, preview, change, busyChanged, t }: MemberResourcesProps) => {
   const capabilities = value ?? EMPTY_CAPABILITIES
   const [mcpEditor, setMcpEditor] = useState<{ source?: MemberMcp } | null>(null)
   const [removing, setRemoving] = useState<{ kind: 'skills' | 'mcp'; name: string } | null>(null)
@@ -97,7 +129,7 @@ export const MemberResources = ({ value, disabled, change, busyChanged, t }: Mem
   }, [])
   const importFile = useCallback(() => { selectFile() }, [selectFile])
 
-  /** Validate uploaded bytes before exposing the imported bundle in the member draft. */
+  /** Validate uploaded bytes before exposing the imported bundle in the draft. */
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
@@ -120,7 +152,7 @@ export const MemberResources = ({ value, disabled, change, busyChanged, t }: Mem
     }
   }
 
-  /** Remove only the selected member addition after confirmation. */
+  /** Remove the selected addition from the draft after confirmation. */
   const confirmRemoval = useCallback(() => {
     if (!removing) return
     const { kind, name } = removing
@@ -154,7 +186,6 @@ export const MemberResources = ({ value, disabled, change, busyChanged, t }: Mem
         <div className={css.sectionHead}><h3>{t('skills.title')}</h3>
           <Button size="sm" variant="outline" icon={<IconArchiveOutlineRegular />} disabled={locked} onClick={importFile}>{t('skills.import')}</Button>
         </div>
-        <p className={css.meta}>{t('resource.privateHint')}</p>
         <input ref={fileInput} type="file" accept=".zip" hidden disabled={locked} aria-label={t('skills.file')} onChange={(event) => { void upload(event) }} />
         {importing && <p role="status" className={css.meta}>{t('skills.importing')}</p>}
         {importError && <p role="alert" className={css.error}>{t('skills.invalid')}</p>}
@@ -176,6 +207,7 @@ export const MemberResources = ({ value, disabled, change, busyChanged, t }: Mem
           ))}</ul>
         )}
       </section>
+      {preview !== undefined && <EffectiveResources preview={preview} personal={capabilities} t={t} />}
       {mcpEditor !== null && <MemberMcpEditor {...mcpEditor}
         peers={capabilities.mcp.filter(item => item.name !== mcpEditor.source?.name)} disabled={disabled} t={t}
         close={closeEditor} accept={acceptServer} />}

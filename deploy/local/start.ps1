@@ -25,9 +25,6 @@ if (-not (Get-Command Start-Process).Parameters.ContainsKey('Environment')) {
 if (-not (Test-Path -LiteralPath $pnpmPath -PathType Leaf)) {
     throw 'Install the repository dependencies before starting the local Web profile.'
 }
-if (-not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
-    throw "Initialize the private SQLite account database before starting: $databasePath"
-}
 
 # 优先使用 PATH 中满足仓库版本要求的 Node，不修改调用者的 PATH。
 $nodePath = $null

@@ -2,18 +2,23 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  DecideTeamReview, ReleaseTeamAssignment, TeamActivityEntry, TeamReview, TeamWorkspaceMember, TeamWorkspaceView,
+  DecideTeamReview, ReleaseTeamAssignment, TeamActivityEntry, TeamDeliverableArtifact, TeamReviewView,
+  TeamProfileSettings, TeamWorkspaceMember, TeamWorkspaceView,
 } from '@deepseek-ai/dsh-team-workspace/types'
 import type {} from '@deepseek-ai/dsh-client-ui-agent-team/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import {
-  Button, IconCheckOutlineRegular, IconStopFillRegular, MarkdownText, Modal, StateDot, type StateDotState,
+  Button, IconCheckOutlineRegular, IconStopFillRegular, Modal, StateDot, type StateDotState,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TeamActivitySnapshot } from './activity.ts'
 import type { NS, TeamKey } from './locales.ts'
 import { AssignmentRecovery } from './AssignmentRecovery.tsx'
+import { TeamMarkdown } from './TeamMarkdown.tsx'
 import { TeamDefaultsAction } from './TeamDefaultsAction.tsx'
+import { MemberAvatar, type AvatarResourceHook } from './MemberAvatar.tsx'
+import { WorkflowProgress, type WorkflowCommands } from './WorkflowProgress.tsx'
+import { WorkflowRecovery, unfinishedWorkflowTasks, type WorkflowRecoveryProps } from './WorkflowRecovery.tsx'
 import css from './TeamWorkspace.module.css'
 
 /** Member presentation over the saved roster and current child Session. */
@@ -38,6 +43,10 @@ export interface TeamWorkspaceProps extends PropsLocale<typeof NS>, Pick<PropsRe
   applyDefaults?: () => Promise<string | null>
   stop?: () => Promise<string | null>
   releaseAssignment?: (request: ReleaseTeamAssignment) => Promise<string | null>
+  profile?: TeamProfileSettings | undefined
+  useResource?: AvatarResourceHook | undefined
+  workflowCommands?: WorkflowCommands | undefined
+  recovery?: Omit<WorkflowRecoveryProps, 'team' | 't' | 'renderFactorySlot'>
 }
 
 const statusKey = {
@@ -51,11 +60,11 @@ const dotState = {
 
 const reviewKey = {
   pending: 'review.pending', approved: 'review.approved', 'changes-requested': 'review.changesRequested',
-} satisfies Record<TeamReview['status'], TeamKey>
+} satisfies Record<TeamReviewView['status'], TeamKey>
 
 const activityKey = {
   message: 'activity.message', task: 'activity.task', execution: 'activity.execution',
-  review: 'activity.review', assignment: 'activity.assignment',
+  review: 'activity.review', assignment: 'activity.assignment', organization: 'activity.organization',
 } satisfies Record<TeamActivityEntry['kind'], TeamKey>
 const FOLLOW_THRESHOLD_PX = 24
 
@@ -65,12 +74,12 @@ const FOLLOW_THRESHOLD_PX = 24
  */
 const focusForm = (element: HTMLElement | null) => { element?.focus() }
 
-const ExpandArtifactButton = ({ index, expand, label }: {
-  index: number
-  expand: (index: number) => void
+const ExpandArtifactButton = ({ kind, expand, label }: {
+  kind: string
+  expand: (kind: string) => void
   label: string
 }) => {
-  const open = useCallback(() => { expand(index) }, [expand, index])
+  const open = useCallback(() => { expand(kind) }, [expand, kind])
   return <Button size="sm" variant="outline" onClick={open}>{label}</Button>
 }
 
@@ -90,7 +99,7 @@ const OpenSessionButton = ({ id, openSession, label, variant = 'ghost' }: {
  * @returns the requirements card.
  */
 export const Requirements = ({ review, revision, decide, canDecide, t, renderFactorySlot, members = [] }: {
-  review: TeamReview
+  review: TeamReviewView
   revision: number
   decide: TeamWorkspaceProps['decide']
   canDecide: boolean
@@ -105,19 +114,16 @@ export const Requirements = ({ review, revision, decide, canDecide, t, renderFac
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
-  const [expanded, setExpanded] = useState<number | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(null)
   const names = new Map(members.map(member => [member.id, member.name]))
-  const stage = review.stage
+  const { stage, scope } = review
   const titleKey = stage === undefined ? 'review.title' : `review.${stage}.title` as const
   const confirmKey = stage === undefined ? 'review.confirm' : `review.${stage}.confirm` as const
   const returnKey = stage === undefined ? 'review.return' : `review.${stage}.return` as const
-  const selected = expanded === null ? undefined : review.artifacts?.[expanded]
-  const labels = useMemo(() => ({
-    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: {
-      codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'),
-    } },
-    footnotes: t('markdown.footnotes'),
-  }), [t])
+  const artifacts: (TeamDeliverableArtifact & { label?: string })[] | undefined = review.scope === undefined
+    ? review.artifacts?.map(artifact => ({ ...artifact, label: t(`artifact.${artifact.kind}`) }))
+    : review.artifacts
+  const selected = artifacts?.find(artifact => artifact.kind === expanded)
 
   /**
    * Keep feedback and proposal visible if the submitted decision is rejected.
@@ -145,29 +151,35 @@ export const Requirements = ({ review, revision, decide, canDecide, t, renderFac
   return (
     <section aria-labelledby={heading} className={css.section}>
       <div className={css.sectionHead}>
-        <h2 id={heading}>{t(titleKey)}</h2>
+        <h2 id={heading}>{stage === undefined && scope !== undefined ? scope.label : t(titleKey)}</h2>
         <span className={css.meta}>{t('review.revision', { revision: review.revision })} · {t(reviewKey[review.status])}</span>
       </div>
       <div className={css.card}>
         {review.baseRevision !== undefined && <p className={css.meta}>{t('review.baseRevision', { revision: review.baseRevision })}</p>}
         {review.deliveryRound !== undefined && <p className={css.meta}>{t('review.round', { round: review.deliveryRound })}</p>}
+        {scope !== undefined && <div className={css.reviewScope}>
+          {stage !== undefined && <p className={css.prose}>{scope.label}</p>}
+          <p className={css.meta}>{scope.reason}</p>
+        </div>}
         <div className={css.reviewDocument} data-team-review-document="" tabIndex={0} aria-labelledby={heading}>
-          <MarkdownText text={review.content} labels={labels} variant="compact" />
-          {review.feedback && <MarkdownText text={review.feedback} labels={labels} variant="compact" />}
+          <TeamMarkdown text={review.content} t={t} {...renderFactorySlot === undefined ? {} : { renderFactorySlot }} />
+          {review.feedback && <TeamMarkdown text={review.feedback} t={t}
+            {...renderFactorySlot === undefined ? {} : { renderFactorySlot }} />}
         </div>
-        {review.artifacts !== undefined && review.artifacts.length > 0 && (
+        {artifacts !== undefined && artifacts.length > 0 && (
           <div className={css.artifacts}>
-            {review.artifacts.map((artifact, index) => (
+            {artifacts.map(artifact => (
               <figure className={css.artifact} key={artifact.kind}>
                 <figcaption className={css.sectionHead}>
                   <div className={css.artifactIdentity}><h3>{artifact.title}</h3>
-                    <span className={css.meta}>{t(`artifact.${artifact.kind}`)} · {names.get(artifact.memberId) ?? artifact.memberId}</span></div>
-                  <ExpandArtifactButton index={index} expand={setExpanded} label={t('artifact.expand')} />
+                    <span className={css.meta}>{artifact.label === undefined ? '' : `${artifact.label} · `}
+                      {names.get(artifact.memberId) ?? artifact.memberId}</span></div>
+                  <ExpandArtifactButton kind={artifact.kind} expand={setExpanded} label={t('artifact.expand')} />
                 </figcaption>
                 <div className={css.artifactPreview}>
                   {renderFactorySlot?.('document.html.inline', {
                     html: artifact.html, title: artifact.title, documentId: `team-review-${review.revision}-${artifact.kind}`,
-                    interactive: artifact.kind === 'prototype',
+                    interactive: stage === 'prototype' && artifact.kind === 'prototype',
                   })}
                 </div>
               </figure>
@@ -178,7 +190,7 @@ export const Requirements = ({ review, revision, decide, canDecide, t, renderFac
           <section className={css.report} key={report.area}>
             <div className={css.sectionHead}><h3>{t(`report.${report.area}`)}</h3>
               <span className={css.meta}>{names.get(report.memberId) ?? report.memberId} · {t('report.passed')}</span></div>
-            <MarkdownText text={report.content} labels={labels} variant="compact" />
+            <TeamMarkdown text={report.content} t={t} {...renderFactorySlot === undefined ? {} : { renderFactorySlot }} />
           </section>
         ))}
         {review.status === 'pending' && canDecide && (
@@ -194,7 +206,9 @@ export const Requirements = ({ review, revision, decide, canDecide, t, renderFac
             </form>
           ) : (
             <div className={css.actions}>
-              <Button variant="primary" icon={<IconCheckOutlineRegular />} disabled={busy} onClick={approve}>{t(confirmKey)}</Button>
+              <Button variant="primary" icon={<IconCheckOutlineRegular />} disabled={busy} onClick={approve}>
+                {t(stage === undefined && scope !== undefined ? 'review.acceptance.confirm' : confirmKey)}
+              </Button>
               <Button variant="outline" disabled={busy} onClick={startReturn}>{t(returnKey)}</Button>
             </div>
           )
@@ -206,7 +220,7 @@ export const Requirements = ({ review, revision, decide, canDecide, t, renderFac
           className={css.previewDialog ?? ''} contentClassName={css.previewDialogContent ?? ''}>
           {renderFactorySlot?.('document.html.inline', {
             html: selected.html, title: selected.title, documentId: `team-review-${review.revision}-${selected.kind}-expanded`,
-            interactive: selected.kind === 'prototype',
+            interactive: stage === 'prototype' && selected.kind === 'prototype',
           })}
         </Modal>
       )}
@@ -215,23 +229,28 @@ export const Requirements = ({ review, revision, decide, canDecide, t, renderFac
 }
 
 /**
- * Keep approved reference packages available while a later delivery stage is reviewed.
- * @param props - current and approved packages, exact decision revisions and preview renderer.
- * @returns retained baselines followed by the current review.
+ * Display pending decisions, settled references or both for the selected viewing region.
+ * @param props - current and approved packages, exact decision revisions, display mode and preview renderer.
+ * @returns reviews matching the region's display mode; the Team page defaults to all reviews.
  */
-export const DeliveryReviews = ({ team, decide, canDecide = false, renderFactorySlot, t }: Pick<TeamWorkspaceProps,
-  'team' | 'decide' | 'canDecide' | 't'> & { renderFactorySlot?: TeamWorkspaceProps['renderFactorySlot'] }) => {
+export const DeliveryReviews = ({ team, decide, canDecide = false, renderFactorySlot, mode = 'all', t }: Pick<TeamWorkspaceProps,
+  'team' | 'decide' | 'canDecide' | 't'> & {
+    renderFactorySlot?: TeamWorkspaceProps['renderFactorySlot']
+    mode?: 'all' | 'pending' | 'settled'
+  }) => {
   const decisionAvailable = canDecide && team.enabled && team.failure === undefined
     && (team.delivery === undefined || team.review?.stage !== undefined)
   const baselines = [team.delivery?.architecture, team.delivery?.prototype]
-    .filter((review): review is TeamReview => review !== undefined && review.revision !== team.review?.revision)
+    .filter((review): review is TeamReviewView => review !== undefined && review.revision !== team.review?.revision)
+  const showCurrent = team.review !== undefined
+    && (mode === 'all' || (team.review.status === 'pending') === (mode === 'pending'))
   return <>
-    {baselines.map(review => <details className={css.baseline} key={review.revision}>
+    {mode !== 'pending' && baselines.map(review => <details className={css.baseline} key={review.revision}>
       <summary>{t(review.stage === 'architecture' ? 'review.architecture.approved' : 'review.prototype.approved', { revision: review.revision })}</summary>
       <Requirements review={review} revision={team.revision} decide={decide} canDecide={false} members={team.members}
         {...renderFactorySlot === undefined ? {} : { renderFactorySlot }} t={t} />
     </details>)}
-    {team.review !== undefined && <Requirements key={team.review.revision} review={team.review} revision={team.revision}
+    {showCurrent && team.review !== undefined && <Requirements key={team.review.revision} review={team.review} revision={team.revision}
       decide={decide} canDecide={decisionAvailable} members={team.members}
       {...renderFactorySlot === undefined ? {} : { renderFactorySlot }} t={t} />}
   </>
@@ -242,9 +261,16 @@ export const DeliveryReviews = ({ team, decide, canDecide = false, renderFactory
  * @param props - visible activity, roster, navigation and paging callbacks.
  * @returns the collaboration activity section.
  */
-export const Activity = ({ activity, members, rootId, openSession, retry, loadOlder, t, conversation = false, window }: Pick<
-  TeamWorkspaceProps, 'activity' | 'rootId' | 'openSession' | 'retry' | 'loadOlder' | 't'
-> & { members: readonly Pick<MemberRow, 'config'>[]; conversation?: boolean; window?: { from?: number; until?: number; first: boolean } }) => {
+export const Activity = ({ activity, members, manager, profile, useResource, rootId, openSession, retry, loadOlder,
+  t, renderFactorySlot, conversation = false, window }: Pick<
+    TeamWorkspaceProps, 'activity' | 'profile' | 'useResource' | 'rootId' | 'openSession' | 'retry' | 'loadOlder' | 't'
+  > & {
+    renderFactorySlot?: TeamWorkspaceProps['renderFactorySlot']
+    members: readonly Pick<MemberRow, 'config'>[]
+    manager?: TeamWorkspaceView['manager']
+    conversation?: boolean
+    window?: { from?: number; until?: number; first: boolean }
+  }) => {
   const heading = useId()
   const filterId = useId()
   const [filter, setFilter] = useState<string>('')
@@ -253,14 +279,8 @@ export const Activity = ({ activity, members, rootId, openSession, retry, loadOl
     following: true, height: 0, first: undefined, filter: '',
   })
   const chronological = useMemo(() => [...activity.entries].reverse(), [activity.entries])
-  const labels = useMemo(() => ({
-    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: {
-      codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'),
-    } },
-    footnotes: t('markdown.footnotes'),
-  }), [t])
   const { names, conversations } = useMemo(() => {
-    const names = new Map<SessionId, string>([[rootId, t('coordinator')]])
+    const names = new Map<SessionId, string>([[rootId, manager?.name ?? t('coordinator')]])
     const conversations = new Set<SessionId>([rootId])
     const roles = new Map<string, number>()
     for (const { config } of members) roles.set(config.role, (roles.get(config.role) ?? 0) + 1)
@@ -271,7 +291,7 @@ export const Activity = ({ activity, members, rootId, openSession, retry, loadOl
       if (config.started === true) conversations.add(config.sessionId)
     }
     return { names, conversations }
-  }, [members, rootId, conversation, t])
+  }, [members, manager?.name, rootId, conversation, t])
   const from = window?.from
   const until = window?.until
   const dialogue = useMemo(() => !conversation ? chronological : chronological.filter((entry) => {
@@ -286,6 +306,24 @@ export const Activity = ({ activity, members, rootId, openSession, retry, loadOl
   )), [dialogue, filter])
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }), [])
   const nameOf = (id: SessionId) => names.get(id) ?? id
+  const memberBySession = useMemo(() => new Map(members.map(({ config }) => [config.sessionId, config])), [members])
+  const profileById = useMemo(() => new Map(profile?.members.map(config => [config.id, config])), [profile])
+
+  /**
+   * Show the current avatar of a known sender, falling back to their Session snapshot.
+   * @param entry - actual sender and source identities from recorded activity.
+   * @returns an avatar for company participants.
+   */
+  const senderAvatar = (entry: TeamActivityEntry) => {
+    const sender = entry.senderSessionId ?? entry.sourceSessionId
+    if (sender === rootId) return <MemberAvatar name={nameOf(sender)} manager compact useResource={useResource}
+      avatar={profile === undefined ? manager?.avatar : profile.manager?.avatar} rootId={profile === undefined ? rootId : undefined} />
+    const employee = memberBySession.get(sender)
+    if (employee === undefined) return null
+    const config = profileById.get(employee.id)
+    return <MemberAvatar name={employee.name} compact useResource={useResource}
+      avatar={config === undefined ? employee.avatar : config.avatar} rootId={config === undefined ? rootId : undefined} />
+  }
 
   /** Remember whether this activity window's reader is following the latest messages. */
   const recordScroll = (event: UIEvent<HTMLDivElement>) => {
@@ -330,11 +368,14 @@ export const Activity = ({ activity, members, rootId, openSession, retry, loadOl
         return <article className={css.dialogueRow} key={`${entry.sourceSessionId}:${entry.seq}`} data-kind={entry.kind}
           data-source-session={entry.sourceSessionId} data-source-seq={entry.seq}>
           <div className={css.activityIdentity}>
+            {senderAvatar(entry)}
             <strong>{t('activity.speaker', { sender })}</strong>
             {recipient !== undefined && <span className={css.meta}>{t('activity.recipient', { recipient })}</span>}
             {entry.executionState !== undefined && <span className={css.meta}>{t(statusKey[entry.executionState])}</span>}
           </div>
-          {entry.kind === 'message' && <div className={css.activityBody}><MarkdownText text={entry.text} labels={labels} variant="compact" /></div>}
+          {entry.kind === 'message' && <div className={css.activityBody}>
+            <TeamMarkdown text={entry.text} t={t} {...renderFactorySlot === undefined ? {} : { renderFactorySlot }} />
+          </div>}
           <details className={css.dialogueSource}><summary>{t('activity.sourceDetails')} · <time dateTime={time.toISOString()}>{dateFormat.format(time)}</time></summary>
             <div className={css.actions}><span title={entry.sourceSessionId}>{t('activity.sourceName', { name: nameOf(entry.sourceSessionId) })}</span>
               {conversations.has(entry.sourceSessionId) && <OpenSessionButton id={entry.sourceSessionId} openSession={openSession} label={t('activity.source')} />}
@@ -382,6 +423,7 @@ export const Activity = ({ activity, members, rootId, openSession, retry, loadOl
                     data-source-session={entry.sourceSessionId} data-source-seq={entry.seq}>
                     <div className={css.sectionHead}>
                       <div className={css.activityIdentity}>
+                        {senderAvatar(entry)}
                         <span>{recipient === undefined ? sender : t('activity.route', { sender, recipient })}</span>
                         <span className={css.meta}>{t(activityKey[entry.kind])}</span>
                         {entry.phase !== undefined && <span className={css.meta}>{t(entry.phase === 'planning' ? 'activity.planning' : 'activity.execution')}</span>}
@@ -389,9 +431,14 @@ export const Activity = ({ activity, members, rootId, openSession, retry, loadOl
                       </div>
                       <time className={css.meta} dateTime={time.toISOString()}>{dateFormat.format(time)}</time>
                     </div>
-                    <div className={css.activityBody}><MarkdownText text={entry.text} labels={labels} variant="compact" /></div>
+                    <div className={css.activityBody}>
+                      <TeamMarkdown text={entry.text} t={t} {...renderFactorySlot === undefined ? {} : { renderFactorySlot }} />
+                    </div>
                     <div className={css.actions}>
                       <span className={css.meta} title={entry.sourceSessionId}>{t('activity.sourceName', { name: nameOf(entry.sourceSessionId) })}</span>
+                      {entry.parentTaskId !== undefined && <span className={css.meta}>
+                        {t('workflow.parentTask', { task: entry.parentTaskId })}
+                      </span>}
                       {conversations.has(entry.sourceSessionId) && (
                         <OpenSessionButton id={entry.sourceSessionId} openSession={openSession} label={t('activity.source')} />
                       )}
@@ -414,7 +461,7 @@ export const Activity = ({ activity, members, rootId, openSession, retry, loadOl
  */
 export const TeamWorkspace = ({
   rootId, team, members, activity, decide, openSession, retry, loadOlder, renderFactorySlot,
-  canDecide = true, applyDefaults, stop, releaseAssignment, t,
+  canDecide = true, applyDefaults, stop, releaseAssignment, profile, useResource, workflowCommands, recovery, t,
 }: TeamWorkspaceProps) => {
   const membersHeading = useId()
   const tasksHeading = useId()
@@ -441,6 +488,9 @@ export const TeamWorkspace = ({
     <div className={css.page} data-team-workspace="">
       {team.failure !== undefined && <p className={css.error} role="alert">{t('team.error', { message: team.failure })}</p>}
       <DeliveryReviews team={team} decide={decide} canDecide={canDecide} renderFactorySlot={renderFactorySlot} t={t} />
+      <WorkflowProgress team={team} commands={workflowCommands}
+        resumeBlocked={unfinishedWorkflowTasks(team, recovery?.board).length > 0} t={t} />
+      {recovery !== undefined && <WorkflowRecovery {...recovery} team={team} renderFactorySlot={renderFactorySlot} t={t} />}
       <section aria-labelledby={membersHeading} className={css.section}>
         <div className={css.sectionHead}>
           <h2 id={membersHeading}>{t('members.title')}</h2>
@@ -454,27 +504,47 @@ export const TeamWorkspace = ({
         <p className={css.meta}>{t('team.settingsGuide')}</p>
         {members.length > 0 && (
           <ul className={css.roster}>
-            {members.map(({ config, modelLabel, state, unavailable }) => (
-              <li key={config.id} className={css.member}>
-                <div className={css.identity}>
-                  <strong>{config.name}</strong>
-                  <span className={css.meta}>{config.role}</span>
-                  <span className={css.meta}>{modelLabel}</span>
-                  <p className={css.prose}>{config.instructions}</p>
-                  {unavailable && <span className={css.error}>{t('member.modelUnavailable')}</span>}
-                </div>
-                <div className={css.memberActions}>
-                  <span className={css.state}><StateDot state={dotState[state]} />{t(statusKey[state])}</span>
-                  {config.started === true && config.sessionId !== undefined && (
-                    <OpenSessionButton id={config.sessionId} openSession={openSession} label={t('member.open')} variant="outline" />
-                  )}
-                  {releaseAssignment !== undefined && config.recoveryRequestId !== undefined && (
-                    <AssignmentRecovery key={config.recoveryRequestId} memberName={config.name} requestId={config.recoveryRequestId}
-                      revision={team.revision} release={releaseAssignment} t={t} />
-                  )}
-                </div>
-              </li>
-            ))}
+            <li className={css.member}>
+              <div className={css.activityIdentity}>
+                <MemberAvatar name={team.manager?.name ?? t('coordinator')} manager useResource={useResource}
+                  avatar={profile === undefined ? team.manager?.avatar : profile.manager?.avatar}
+                  rootId={profile === undefined ? rootId : undefined} />
+                <strong>{team.manager?.name ?? t('coordinator')}</strong>
+                {team.manager?.name !== undefined && <span className={css.meta}>{t('coordinator')}</span>}
+              </div>
+            </li>
+            {members.map(({ config, modelLabel, state, unavailable }) => {
+              const current = profile?.members.find(member => member.id === config.id)
+              const department = team.departments?.find(item => item.id === config.departmentId)
+              return (
+                <li key={config.id} className={css.member}>
+                  <div className={css.identity}>
+                    <div className={css.activityIdentity}>
+                      <MemberAvatar name={config.name} avatar={current === undefined ? config.avatar : current.avatar}
+                        rootId={current === undefined ? rootId : undefined} useResource={useResource} />
+                      <strong>{config.name}</strong>
+                    </div>
+                    <span className={css.meta}>{config.role}</span>
+                    {department !== undefined && <span className={css.meta}>
+                      {department.name}{department.leaderMemberId === config.id ? ` · ${t('departments.leader')}` : ''}
+                    </span>}
+                    <span className={css.meta}>{modelLabel}</span>
+                    <p className={css.prose}>{config.instructions}</p>
+                    {unavailable && <span className={css.error}>{t('member.modelUnavailable')}</span>}
+                  </div>
+                  <div className={css.memberActions}>
+                    <span className={css.state}><StateDot state={dotState[state]} />{t(statusKey[state])}</span>
+                    {config.started === true && config.sessionId !== undefined && (
+                      <OpenSessionButton id={config.sessionId} openSession={openSession} label={t('member.open')} variant="outline" />
+                    )}
+                    {releaseAssignment !== undefined && config.recoveryRequestId !== undefined && (
+                      <AssignmentRecovery key={config.recoveryRequestId} memberName={config.name} requestId={config.recoveryRequestId}
+                        revision={team.revision} release={releaseAssignment} t={t} />
+                    )}
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
@@ -484,8 +554,9 @@ export const TeamWorkspace = ({
             <div className={css.sectionHead}><h2 id={tasksHeading}>{t('tasks.title')}</h2></div>
             {renderFactorySlot('agentTeam.board', {})}
           </section>
-          <Activity activity={activity} members={members} rootId={rootId}
-            openSession={openSession} retry={retry} loadOlder={loadOlder} t={t} />
+          <Activity activity={activity} members={members} rootId={rootId} manager={team.manager}
+            profile={profile} useResource={useResource} openSession={openSession} retry={retry} loadOlder={loadOlder}
+            renderFactorySlot={renderFactorySlot} t={t} />
         </>
       )}
     </div>

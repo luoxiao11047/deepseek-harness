@@ -1,15 +1,53 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MarkdownText } from '../src/client/markdown/MarkdownText.tsx'
 import { MarkdownDelegateProvider } from '../src/client/markdown/MarkdownDelegate.tsx'
+import { MarkdownFenceDecorator } from '../src/client/markdown/MarkdownFenceDecorator.tsx'
+import type { MarkdownFenceDecoration } from '../src/client/markdown/MarkdownFenceDecorator.tsx'
 import { FenceCodeBlock } from '../src/client/markdown/FenceBlocks.tsx'
 import type { MarkdownDelegateFenceInfo } from '../src/client/markdown/MarkdownDelegate.tsx'
 import { markdownLabels } from './labels.client.ts'
 
 afterEach(cleanup)
+
+describe('document-local fence decoration', () => {
+  it('decorates HTML while retaining inherited file navigation and plugin fence output', () => {
+    const openFile = vi.fn()
+    const decorate: MarkdownFenceDecoration = (fence, content) => fence.lang === 'html'
+      ? <section aria-label="Prototype page">Rendered prototype</section> : content
+    render(<MarkdownDelegateProvider openFile={openFile}
+      renderCode={fence => <output>{`Plugin ${fence.lang}: ${fence.code}`}</output>}>
+      <MarkdownFenceDecorator decorate={decorate}>
+        <MarkdownText text={'[Report](./report.md)\n\n```html\n<html><body>Page</body></html>\n```\n\n```diff\n-old\n+new\n```'}
+          labels={markdownLabels} />
+      </MarkdownFenceDecorator>
+    </MarkdownDelegateProvider>)
+    expect(screen.getByRole('region', { name: 'Prototype page' }).textContent).toBe('Rendered prototype')
+    expect(screen.getByText('Plugin diff: -old +new', { exact: false })).toBeTruthy()
+    expect(screen.queryByText('Plugin html:', { exact: false })).toBeNull()
+    fireEvent.click(screen.getByText('Report'))
+    expect(openFile).toHaveBeenCalledExactlyOnceWith('./report.md', undefined)
+  })
+
+  it('updates cached fences without replacing undecorated code and math rendering', () => {
+    const unchanged: MarkdownFenceDecoration = (_fence, content) => content
+    const decorated: MarkdownFenceDecoration = (fence, content) => fence.lang === 'ts'
+      ? <section aria-label="Code details">{content}</section> : content
+    const view = (decorate: MarkdownFenceDecoration) => <MarkdownFenceDecorator decorate={decorate}>
+      <MarkdownText text={'```ts\nconst a = 1\n```\n\n```math\nx\n```'} labels={markdownLabels} />
+    </MarkdownFenceDecorator>
+    const { container, rerender } = render(view(unchanged))
+    expect(container.querySelector('.md-code-block')?.textContent).toContain('const a = 1')
+    expect(container.querySelector('.katex')).not.toBeNull()
+    expect(screen.queryByRole('region', { name: 'Code details' })).toBeNull()
+    rerender(view(decorated))
+    expect(screen.getByRole('region', { name: 'Code details' }).textContent).toContain('const a = 1')
+    expect(container.querySelector('.katex')).not.toBeNull()
+  })
+})
 
 const FENCE_TS = ['```TS', 'const a = 1', '```'].join('\n')
 const FENCE_PLAIN = ['```', 'plain', '```'].join('\n')

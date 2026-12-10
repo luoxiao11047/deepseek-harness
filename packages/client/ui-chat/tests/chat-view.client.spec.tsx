@@ -471,14 +471,23 @@ function makeHarness(
   const useOriginRenderer = bindSnapshotSelector(originRenderer)
   let nodeSlotOverride: NodeRenderer | undefined
   let imageSlotOverride: ImageRenderer | undefined
+  let assistantAuthor: React.ReactNode = null
   const renderImages = (name: string, owner: object, options?: { fallback?: React.ReactNode }) => {
     if ((name !== 'conversation.chat.user.images' && name !== 'conversation.chat.message.images') || !isImageOwner(owner)) {
       throw new Error(`Unexpected Chat image Slot: ${name}`)
     }
     return imageSlotOverride?.(owner) ?? options?.fallback ?? null
   }
-  const renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot'] = (name, owner, options) =>
-    name === 'conversation.chat.message.images' ? renderImages(name, owner, options) : renderReasoningSlot(name, owner, options)
+  const renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot'] = (name, owner, options) => {
+    if (name === 'conversation.chat.assistant.author') return assistantAuthor
+    if (name === 'conversation.chat.message.images') return renderImages(name, owner, options)
+    if ('rawText' in owner && typeof owner.rawText === 'string'
+      && 'text' in owner && typeof owner.text === 'string'
+      && 'running' in owner && typeof owner.running === 'boolean') {
+      return renderReasoningSlot(name, { rawText: owner.rawText, text: owner.text, running: owner.running })
+    }
+    throw new Error(`Invalid owner for Chat Slot: ${name}`)
+  }
   const renderNodeSlot: NodeRenderer = (key, owner, opts) => {
     if (nodeSlotOverride !== undefined) return nodeSlotOverride(key, owner, opts)
     return <HarnessChatNode compaction={compaction} standard={props} owner={owner}
@@ -487,6 +496,7 @@ function makeHarness(
       renderUserChain={renderUserChain} renderUserActions={renderUserActions} />
   }
   let turnAfterRenderer: ((owner: object) => React.ReactNode) | undefined
+  let intervalRenderer: ((owner: { from?: number; until?: number; first: boolean }) => React.ReactNode) | undefined
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
     hookContext?: unknown
@@ -495,6 +505,7 @@ function makeHarness(
       return renderNodeSlot(key, owner as RoutedChatNodeOwner, opts as Parameters<NodeRenderer>[2])
     }
     if (key === 'conversation.chat.turn.after') return turnAfterRenderer?.(owner) ?? null
+    if (key === 'conversation.chat.flow.interval') return intervalRenderer?.(owner as { from?: number; until?: number; first: boolean }) ?? null
     throw new Error(`Undeclared flow child: ${key}`)
   }
   /** Owner props the user-actions slot received, in render order. */
@@ -647,7 +658,9 @@ function makeHarness(
     setFoldedReplies: (replies: FoldedReplies) => { foldedReplies.set(replies) },
     setNodeRenderer: (renderer: NodeRenderer) => { nodeSlotOverride = renderer },
     setTurnAfterRenderer: (renderer: (owner: object) => React.ReactNode) => { turnAfterRenderer = renderer },
+    setIntervalRenderer: (renderer: NonNullable<typeof intervalRenderer>) => { intervalRenderer = renderer },
     setImageRenderer: (renderer: ImageRenderer) => { imageSlotOverride = renderer },
+    setAssistantAuthor: (content: React.ReactNode) => { assistantAuthor = content },
     setOriginRenderer: (renderer: UserChainRenderer | undefined) => { originRenderer.set({ renderer }) },
   }
 }
@@ -774,6 +787,16 @@ function formatRunDuration(ms: number, t: Parameters<typeof durationParts>[1]): 
 }
 
 describe('Chat node rendering', () => {
+  it('renders the Session assistant author before its reply and leaves the user row unadorned', () => {
+    const h = makeHarness({ nodes: [user(1, 'Question from the user'), assistant(2, 'Reply from the assistant', 1)] })
+    h.setAssistantAuthor(<span>Assistant author</span>)
+    const view = render(<h.ChatView {...h.props} />)
+    const author = view.getByText('Assistant author')
+    expect(author.compareDocumentPosition(view.getByText('Reply from the assistant')) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy()
+    expect(author.compareDocumentPosition(view.getByText('Question from the user')) & Node.DOCUMENT_POSITION_PRECEDING)
+      .toBeTruthy()
+  })
 
   it('adapts Markdown targets with the original Session and resolves file paths when each gesture begins', () => {
     const h = makeHarness()
@@ -892,6 +915,90 @@ describe('Chat node rendering', () => {
 })
 
 describe('ChatView', () => {
+  it.each(['compact', 'standard', 'detailed'] as const)('interleaves member messages around root replies and input in %s view', (mode) => {
+    const snapshot = chatSnapshotFixture({ nodes: [
+      userInTurn(1, 'First request', 1), reasoningAssistant(2, 'Working through evidence', 1),
+      assistant(5, 'Manager reply', 1, 2), userInTurn(7, 'Next request', 2), assistant(9, 'Next reply', 2),
+    ], turnEnds: new Map([[1, 6], [2, 10]]) })
+    const builder = new ChatSnapshotBuilder()
+    const state = new ProcessState()
+    const groups = new ConversationGroupStore<ProcessGroupData>()
+    const h = makeHarness({ chat: installGroupedSnapshot(builder, state, groups, snapshot) })
+    h.setGrouped(groups)
+    h.setTranscriptView(mode)
+    const activity = [
+      { time: 500, text: 'Before loaded input' },
+      { time: 3_000, text: 'Earlier member message' },
+      { time: 5_000, text: 'At reply timestamp' },
+      { time: 6_000, text: 'Later member message' },
+      { time: 7_000, text: 'At next input timestamp' },
+      { time: 11_000, text: 'Latest member message' },
+    ]
+    h.setIntervalRenderer(({ from, until }) => activity
+      .filter(entry => (from === undefined || entry.time >= from) && (until === undefined || entry.time < until))
+      .map(entry => <p key={entry.time} data-member-message="">{entry.text}</p>))
+    const view = render(<h.ChatView {...h.props} />)
+    const expected = [
+      'Before loaded input', 'First request', 'Earlier member message', 'Manager reply', 'At reply timestamp',
+      'Later member message', 'Next request', 'At next input timestamp', 'Next reply', 'Latest member message',
+    ]
+    for (const [index, text] of expected.entries()) {
+      const element = view.getByText(text)
+      expect(element.closest('[hidden]')).toBeNull()
+      if (index > 0) expect(view.getByText(expected[index - 1]!).compareDocumentPosition(element)
+        & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect(view.container.querySelectorAll('[data-member-message]')).toHaveLength(activity.length)
+    const reply = view.getByText('Manager reply')
+    act(() => { h.setTranscriptView(mode === 'compact' ? 'detailed' : 'compact') })
+    expect(view.getByText('Manager reply')).toBe(reply)
+    expect(view.container.querySelectorAll('[data-member-message]')).toHaveLength(activity.length)
+  })
+
+  it('offers one unbounded first interval when no root message is loaded', () => {
+    const h = makeHarness()
+    h.setIntervalRenderer(({ from, until, first }) => from === undefined && until === undefined && first
+      ? <p>Collaboration history controls</p> : null)
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getAllByText('Collaboration history controls')).toHaveLength(1)
+  })
+
+  it('keeps collaboration intervals disjoint when a streamed reply settles after interleaved steering', () => {
+    const source = chatSnapshotFixture({ nodes: [
+      userInTurn(1, 'Request', 1), assistant(2, 'Streaming reply'), steering(3, 'New direction', 1),
+    ] })
+    const builder = new ChatSnapshotBuilder()
+    const nodes = source.nodes.values().map((node) => {
+      if (node.kind !== 'assistant-step') return node
+      const assistantNode = node as ChatNode<'assistant-step'>
+      const { finalNode: _finalNode, ...data } = assistantNode.data
+      return { ...assistantNode, data: { ...data, status: 'running' as const } }
+    })
+    const initial = builder.replace({ nodes, timeline: source.timeline })
+    builder.publish()
+    const h = makeHarness({ running: true }, {}, initial)
+    const activity = [{ time: 3_500, text: 'Member evidence' }, { time: 6_500, text: 'Later evidence' }]
+    h.setIntervalRenderer(({ from, until }) => activity
+      .filter(entry => (from === undefined || entry.time >= from) && (until === undefined || entry.time < until))
+      .map(entry => <p key={entry.time}>{entry.text}</p>))
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('New direction').compareDocumentPosition(view.getByText('Member evidence'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const reply = view.getByText('Streaming reply')
+    act(() => {
+      const settled = builder.replace({ nodes: source.nodes.values().map(node => node.kind !== 'assistant-step'
+        ? node : { ...node, data: { ...(node as ChatNode<'assistant-step'>).data, time: 6_000 } }), timeline: source.timeline })
+      h.set({ chat: settled })
+      builder.publish()
+    })
+    expect(view.getByText('Streaming reply')).toBe(reply)
+    expect(view.getAllByText('Member evidence')).toHaveLength(1)
+    expect(view.getByText('Member evidence').compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(reply.compareDocumentPosition(view.getByText('New direction')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(view.getByText('New direction').compareDocumentPosition(view.getByText('Later evidence'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('places extension content after its turn and before the next user input, including grouped turns', () => {
     const snapshot = chatSnapshotFixture({ nodes: [userInTurn(1, 'First request', 1), assistant(2, 'First answer', 1, 1), userInTurn(4, 'Later request', 2)],
       turnTimings: new Map([[1, { startTime: 1_000 }], [2, { startTime: 5_000 }]]), turnEnds: new Map([[1, 3]]) })

@@ -394,10 +394,20 @@ export interface ChatTurnAfterOwnerProps {
   readonly first: boolean
 }
 
+/** Non-overlapping time interval between the loaded flow's root content messages. */
+export interface ChatFlowIntervalOwnerProps {
+  /** Inclusive monotonic message-time cutoff in epoch milliseconds; absent at the loaded flow's beginning. */
+  readonly from?: number
+  /** Exclusive monotonic message-time cutoff in epoch milliseconds; absent at the loaded flow's tail. */
+  readonly until?: number
+  /** Whether this is the leading interval, where contributions may show shared history controls. */
+  readonly first: boolean
+}
+
 /** Full props of the Chat-owned flow renderer. */
 export type ChatFlowSlotProps =
   PropsRuntime<'conversation.chat.flow'>
-  & PropsRenderSlots<'conversation.chat.node' | 'conversation.chat.turn.after'>
+  & PropsRenderSlots<'conversation.chat.node' | 'conversation.chat.turn.after' | 'conversation.chat.flow.interval'>
   & PropsRenderFactories
   & PropsStore<ChatStore>
   & InjectFace<ChatFlowDataInjected>
@@ -468,6 +478,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Feature content inside the shared scrollport, after the Turn's last visible node or group. */
     'conversation.chat.turn.after': { kind: 'list'; scope: 'session'; owner: ChatTurnAfterOwnerProps }
 
+    /**
+     * Feature rows before each root content message and after the loaded flow.
+     * Half-open intervals use nondecreasing message-time cutoffs without reordering root rows.
+     * Process groups do not divide intervals; contributions remain outside their folded bodies.
+     */
+    'conversation.chat.flow.interval': { kind: 'list'; scope: 'session'; owner: ChatFlowIntervalOwnerProps }
+
     /** Ordered Chat rows and local echoes with viewport-bound visibility hooks. */
     'conversation.chat.flow': {
       kind: 'single'
@@ -500,6 +517,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       scope: 'session'
       owner: UserBeforeOwnerProps
     }
+    /** Session assistant identity above visible reply content. Use the Session standard props to resolve its author. */
+    'conversation.chat.assistant.author': { kind: 'single'; scope: 'session' }
     /**
      * Renderer for one consecutive group of durable message images. The owner
      * supplies image references, an authorized loader, and alignment. A

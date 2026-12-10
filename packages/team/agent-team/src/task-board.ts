@@ -13,6 +13,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { TeamTaskId } from './types.ts'
 import type {
   CreateTeamTaskRequest,
+  RetireTeamTaskRequest,
   TeamTaskSnapshot,
   TeamTaskView,
   UpdateTeamTaskRequest,
@@ -207,12 +208,7 @@ export class TeamTaskBoard {
         }
         case 'delete': {
           authorizeOwner()
-          const dependent = state.tasks.find(task =>
-            task.status !== 'deleted' && task.id !== current.id && task.blockedBy.includes(current.id))
-          if (dependent !== undefined) {
-            throw new TeamError(`team task "${current.id}" still blocks "${dependent.id}"`, 'TEAM_TASK_HAS_DEPENDENTS')
-          }
-          next = { ...current, status: 'deleted' }
+          next = this.deletedTask(state, current)
           break
         }
         /* v8 ignore next 2 -- TeamTaskAction is closed and every member is handled above. */
@@ -230,6 +226,52 @@ export class TeamTaskBoard {
       await this.journal.appendAndFlush(root, task)
       return projectTaskView(state, task)
     })
+  }
+
+  /**
+   * Check the inspected owner and quiescence inside the task transaction before recording a user retirement.
+   * @param caller - Exact live root making the user-authorized request.
+   * @param root - Task board's live tree root.
+   * @param request - Task compare-and-set revision and original owner.
+   * @param signal - Cancellation before append.
+   * @returns Deleted task after confirmed persistence.
+   */
+  async retireByUser(caller: Agent, root: Agent, request: RetireTeamTaskRequest, signal?: AbortSignal): Promise<TeamTaskView> {
+    return this.journal.transact(root.id, async () => {
+      signal?.throwIfAborted()
+      if (caller !== root || this.ctx.subagents.rootOf(caller) !== root || caller.session.header.origin === 'subagent')
+        throw new TeamError('only the Team Lead can retire a stopped member task', 'TEAM_LEAD_REQUIRED')
+      const state = this.state(root)
+      const current = state.tasks.find(task => task.id === request.taskId)
+      if (!current) throw new TeamError(`team task "${request.taskId}" not found`, 'TEAM_TASK_NOT_FOUND')
+      if (current.revision !== request.expectedRevision)
+        throw new TeamError(`stale team task "${current.id}" revision ${request.expectedRevision}; current revision is ${current.revision}`,
+          'TEAM_TASK_STALE_REVISION')
+      if (current.status !== 'pending' && current.status !== 'in_progress')
+        throw new TeamError('only an unfinished task can be retired', 'TEAM_TASK_INVALID_TRANSITION')
+      if (current.ownerId !== request.ownerId)
+        throw new TeamError('task ownership changed; inspect its current owner before retirement', 'TEAM_TASK_OWNER_CHANGED')
+      if (this.ctx.agents.get(request.ownerId))
+        throw new TeamError('the task owner is active; wait for it to stop before retirement', 'TEAM_TASK_OWNER_ACTIVE')
+      const task = { ...this.deletedTask(state, current), revision: current.revision + 1 }
+      this.assertTaskGraph(state, task)
+      await this.journal.appendAndFlush(root, task)
+      return projectTaskView(state, task)
+    })
+  }
+
+  /**
+   * Preserve every non-deleted task's prerequisite references, including completed consumers.
+   * @param state - Current board before deletion.
+   * @param current - Task whose tombstone is being prepared.
+   * @returns Task with deleted status and its existing metadata.
+   */
+  private deletedTask(state: TeamState, current: TeamTaskSnapshot): TeamTaskSnapshot {
+    const dependent = state.tasks.find(task =>
+      task.status !== 'deleted' && task.id !== current.id && task.blockedBy.includes(current.id))
+    if (dependent)
+      throw new TeamError(`team task "${current.id}" still blocks "${dependent.id}"`, 'TEAM_TASK_HAS_DEPENDENTS')
+    return { ...current, status: 'deleted' }
   }
 
   /** Resolve a task owner through the same durable tree used by Agent discovery. */

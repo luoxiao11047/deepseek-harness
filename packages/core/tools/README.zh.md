@@ -89,7 +89,7 @@ ctx.tools.register(defineTool({
 
 ### 按 agent 限制工具
 
-`ctx.tools.restrict(filter)` 对单个 agent 继承的工具应用允许或拒绝掩码，包括祖先作用域从其他注册表引入的工具；掩码取交集，该作用域自身的注册与引入保持可见，限制在 dispose（资源释放）时解除。`allow` 中的名称必须是继承的工具名，而 `deny` 可以接受尚无任何来源提供的名称。根注册表把该掩码应用到其条目与程序绑定上，而被限制工具的 `guidance` 对该 agent 停止渲染。需要匹配实际执行的定义的策略读取 `exec.definition`。`projectToolSchema()` 返回定义面向模型的 schema，不含其回调。
+`ctx.tools.restrict(filter, options?)` 对单个 agent 继承的工具应用允许或拒绝掩码，包括祖先作用域从其他注册表引入的工具；掩码取交集，该作用域自身的注册与引入保持可见，限制在 dispose（资源释放）时解除。默认情况下，`allow` 中的名称必须是继承的工具名。传入 `{ allowPendingNames: true }` 会在提供方提供工具之前保留精确的 `allow` 名称；同一掩码适用于后续注册、移除和重新安装，未列出的继承名称仍保持隐藏。拼写错误的名称会一直等待，直到提供方注册该精确名称。`deny` 可以接受尚无任何来源提供的名称。根注册表把该掩码应用到其条目与程序绑定上，而被限制工具的 `guidance` 对该 agent 停止渲染。需要匹配实际执行的定义的策略读取 `exec.definition`。`projectToolSchema()` 返回定义面向模型的 schema，不含其回调。
 
 ### 对调用实施策略
 

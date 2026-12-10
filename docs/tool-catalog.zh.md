@@ -52,7 +52,7 @@
 | `@deepseek-ai/dsh-tool-subagent` | `list_subagent_models`、`subagent` | `ctx.tools`、`ctx.subagents`、`ctx.systemPrompt`、`ctx.sessionProjections`、`用于模型发现和所选路由校验的 ctx.llm` | `tool/call`、`tool/result`、`child session events through the chosen provider` | `subagent`、`subagent_fork` | 加载时的 `toolName` 选择委派名称（默认为 `subagent`）；`modelSelection` 增加可选路由字段。`modelDiscovery` 默认关闭，每个作用域由一个实例注册共享发现工具。Web 与 Desktop preset 启用 spawn 发现和路由字段，并为 `subagent_fork` 保持路由字段关闭。Host 设置服务为每个新顶层 Session 记录授权；子 Session 继承该授权。没有已记录策略时，发现和显式选择只允许当前父级路由。每次委派都会立即返回子代理的名称；本地子代理接受后续消息，外部后端自动汇报单次执行结果。 |
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`、`list_agents`、`send_message`、`wait_agent` | `ctx.tools`、`ctx.subagents`、`ctx.agents` | `tool/call`、`tool/result`、`child session events through ctx.subagents` | - | 共享控制工具发现并联系 subagent 树中的 Agent，中断有权控制的后代，并等待调用者收件箱中的输入。绑定提供方的 `tool-subagent` 实例提供委派工具。 |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`、`job_list`、`job_output` | `ctx.tools`、`ctx.jobs`、`ctx.systemPrompt` | `tool/call`、`tool/result`、`user/message via agent.inject() for background completion notices` | - | 与任务种类无关的后台任务控制器：后台 bash 命令与 PTY 发送 都通过相同的 3 个工具读取、列出和终止。加载该插件会挂接控制器，从而启用生产方的 `ctx.jobs.start()`。 |
-| `@deepseek-ai/dsh-tool-team-workspace` | `team_workspace_dispatch`, `team_workspace_read`, `team_workspace_request_review` | `ctx.tools`, `ctx.systemPrompt`, `ctx.teamWorkspace`, `ctx.subagents`, `an exact live configured participant` | `tool/call`, `workspace-team/review`, `workspace-team/assignment`, `team/task`, `tool/result` | - | 协调者向已配置名册派发任务，分别提交架构图、原型与最终验收供用户决定。分阶段执行必须引用已批准原型和当前交付轮次。 |
+| `@deepseek-ai/dsh-tool-team-workspace` | `team_workspace_advance_workflow`, `team_workspace_dispatch`, `team_workspace_propose_workflow`, `team_workspace_read`, `team_workspace_request_review` | `ctx.tools`, `ctx.systemPrompt`, `ctx.teamWorkspace`, `ctx.subagents`, `an exact live configured participant` | `tool/call`, `workspace-team/review`, `workspace-team/deliverable-review`, `workspace-team/process-prepared`, `workspace-team/process`, `workspace-team/assignment`, `team/task`, `tool/result` | - | 总经理提出可编辑的 BPMN 计划，并将部门任务派给负责人；负责人在已接受的任务与本部门范围内继续派单。计划与人工节点由真实用户批准。已采用专用软件流程的执行任务仍须引用已批准的原型和当前交付轮次。 |
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | 四个任务板工具共享 subagent 树的根 Session。在根 Session 开启 Team 模式，会在标准 subagent 委派和控制工具之外增加任务板指导。标准 subagent 控制工具提供必需身份，不受 Team 模式影响；其结果汇报要求仅在 Team 模式关闭时出现。 |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`、`owning Agent session` | `tool/call`、`todo/write`、`tool/result` | - | todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为检查清单。`allowParallelInProgress` 是没有默认值的必填项，因此本目录明确选择 `true`，对应描述允许同时存在多个 `in_progress` 项。选择 `false` 的部署会获得同一工具，但描述会要求只能有 1 个活动任务。 |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | 在 Web 和 Desktop 上通过变更请求与工作树组合包启用；其他 profile 可以选择独立组合包。`enter_worktree` 把 Session 移入名称在它所在检出的池中选中的工作树，没有同名工作树时在现有写权限下从固定的本地提交创建新分支与检出目录。`exit_worktree` 把 Session 送回它来自的检出目录；分支与检出目录保留。 |
@@ -2728,6 +2728,65 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
 
 ## `@deepseek-ai/dsh-tool-team-workspace`
 
+### `team_workspace_advance_workflow`
+
+根据已完成的派单任务及已记录证据推进已获批准的流程。返回节点进度；人工审批节点继续等待用户决定。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "expected_revision": {
+      "type": "integer"
+    },
+    "instance_id": {
+      "type": "string"
+    },
+    "attempt": {
+      "type": "integer",
+      "description": "Exact current attempt from team_workspace_read; old attempts cannot advance new work."
+    },
+    "data": {
+      "type": "array",
+      "description": "Named, evidence-supported workflow facts for structured conditions.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ]
+      }
+    }
+  },
+  "required": [
+    "expected_revision",
+    "instance_id",
+    "attempt"
+  ]
+}
+```
+
+来源： [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
+
 ### `team_workspace_dispatch`
 
 向已配置的团队成员派发规划任务或已获批准的执行任务。返回已接受的任务及成员会话标识。
@@ -2742,7 +2801,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
     },
     "phase": {
       "type": "string",
-      "description": "Planning prepares architecture or prototype artifacts. Execution develops, tests or accepts the user's approved prototype.",
+      "description": "Planning prepares requirements, proposals and domain deliverables. Execution performs the user-approved work; adopted software workflows retain their recorded gates.",
       "enum": [
         "planning",
         "execution"
@@ -2750,7 +2809,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
     },
     "planning_stage": {
       "type": "string",
-      "description": "Required for staged planning. Prototype planning needs current architecture approval; architecture planning starts a new delivery workflow.",
+      "description": "Only for the specialized software workflow; general business planning omits this field. Prototype planning needs current architecture approval; architecture planning starts that workflow.",
       "enum": [
         "architecture",
         "prototype"
@@ -2778,7 +2837,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
     },
     "review_revision": {
       "type": "integer",
-      "description": "Approved prototype revision for staged execution, or the approved requirements revision for legacy execution."
+      "description": "For workflow-linked work, copy workflow.reviewRevision from team_workspace_read or the accepted parent assignment. Otherwise use the approved prototype revision for staged execution or approved requirements revision for legacy execution."
     },
     "blocked_by": {
       "type": "array",
@@ -2793,6 +2852,35 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
       "items": {
         "type": "string"
       }
+    },
+    "parent_task_id": {
+      "type": "string",
+      "description": "Required when a department head delegates: the actual accepted department task containing this work."
+    },
+    "handover_from_task_id": {
+      "type": "string",
+      "description": "Explicitly hand over a settled department task after replacing its head; preserve its department, workflow and authorized scope."
+    },
+    "workflow": {
+      "type": "object",
+      "description": "Exact authorized workflow node and attempt for this work; department delegation retains the parent values.",
+      "additionalProperties": false,
+      "properties": {
+        "instanceId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "instanceId",
+        "nodeId",
+        "attempt"
+      ]
     }
   },
   "required": [
@@ -2801,6 +2889,161 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
     "subject",
     "description",
     "request_id"
+  ]
+}
+```
+
+来源： [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
+
+### `team_workspace_propose_workflow`
+
+选择已保存的 BPMN 模板或生成可编辑的公司流程。返回待用户查看并启动的计划；此操作不会授予执行权限。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "expected_revision": {
+      "type": "integer",
+      "description": "Current workspace revision from team_workspace_read."
+    },
+    "template_id": {
+      "type": "string",
+      "description": "Use an existing template id from the company directory; pair with template_version and omit the new-plan fields."
+    },
+    "template_version": {
+      "type": "integer",
+      "description": "Exact saved template version."
+    },
+    "id": {
+      "type": "string",
+      "description": "Stable identity for a new generated plan; pair with version, name, nodes and edges."
+    },
+    "version": {
+      "type": "integer",
+      "description": "Positive version of the newly generated plan."
+    },
+    "name": {
+      "type": "string",
+      "description": "User-language plan title."
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Plan nodes with departments, responsibilities, outputs and human checkpoints. Use configured duties rather than fixed employee names.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end",
+              "agent",
+              "approval",
+              "exclusive",
+              "parallelSplit",
+              "parallelJoin"
+            ]
+          },
+          "department_id": {
+            "type": "string",
+            "description": "Configured department whose head receives this agent task."
+          },
+          "responsibilities": {
+            "type": "string",
+            "description": "Responsibilities and expertise required for this node."
+          },
+          "deliverables": {
+            "type": "array",
+            "description": "Named outputs the user can inspect.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completion_criteria": {
+            "type": "string",
+            "description": "Evidence and acceptance conditions required to finish the node."
+          },
+          "review_required": {
+            "type": "boolean",
+            "description": "Pause after this work node produces evidence and return a confirmation card in the main conversation. Prefer this over a separate approval node in new workflows; only the user can confirm completion."
+          },
+          "write_scopes": {
+            "type": "array",
+            "description": "Workspace-relative paths the user authorizes this node to change; omitted means no declared writes.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ]
+      }
+    },
+    "edges": {
+      "type": "array",
+      "description": "Explicit transitions and structured conditions. Parallel work must have an explicit join.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "object",
+            "description": "Compare a recorded workflow variable with a literal. No scripts or expression code.",
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "equals": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "equals"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to"
+        ]
+      }
+    }
+  },
+  "required": [
+    "expected_revision"
   ]
 }
 ```
@@ -2817,7 +3060,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
   "properties": {
     "member_id": {
       "type": "string",
-      "description": "Include the instructions for this roster member."
+      "description": "Include this employee's instructions, enabled skill descriptions, MCP names and current activity for candidate selection. Private skill files and connection configuration are omitted."
     }
   }
 }
@@ -2827,7 +3070,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
 
 ### `team_workspace_request_review`
 
-提交架构、原型或最终验收，供用户决定。返回待评审的修订号与阶段。
+请求用户决定计划、领域交付物或已接受范围的变更。返回待审批版本及可选的软件阶段。普通 BPMN 检查点通过节点确认。
 
 ```json
 {
@@ -2843,11 +3086,47 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
     },
     "stage": {
       "type": "string",
-      "description": "Architecture starts staged delivery with three diagrams. Prototype follows architecture approval. Acceptance follows development, testing and three passing internal checks. Omit only for an existing legacy workflow.",
+      "description": "Select or continue the specialized software delivery workflow outside BPMN; retain its recorded stage and baseline requirements. General business reviews omit this field.",
       "enum": [
         "architecture",
         "prototype",
         "acceptance"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "description": "Required for new general or architecture deliverables and every workflow_change. Name the business scope or proposed change in the user's language, with its impact, selected outputs and omissions.",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Human-readable task scope or review checkpoint; not a fixed role or industry identifier."
+        },
+        "reason": {
+          "type": "string",
+          "description": "For workflow_change, explain what changes in the accepted scope or plan. Otherwise explain the chosen deliverables, including why a small change needs no diagrams."
+        }
+      },
+      "required": [
+        "label",
+        "reason"
+      ]
+    },
+    "workflow_change": {
+      "type": "object",
+      "description": "Only for a real change to accepted BPMN scope or plan. Required while that workflow is running or returned; copy its current id and attempt from team_workspace_read and supply scope.reason. Omit for reviews outside BPMN.",
+      "additionalProperties": false,
+      "properties": {
+        "instance_id": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "instance_id",
+        "attempt"
       ]
     },
     "base_revision": {
@@ -2860,20 +3139,14 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
     },
     "artifacts": {
       "type": "array",
-      "description": "Three distinct architecture diagrams, or one complete product prototype. All review text, artifact HTML and reports together are limited to 65,536 serialized characters.",
+      "description": "Deliverables appropriate to this scope, with unique stable kinds and readable titles. Software diagram views follow the task guidance, not a fixed server enumeration. The complete proposal, including scope, HTML and reports, is limited to 65,536 serialized characters.",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "kind": {
             "type": "string",
-            "description": "View represented by this artifact.",
-            "enum": [
-              "product-architecture",
-              "project-architecture",
-              "technical-architecture",
-              "prototype"
-            ]
+            "description": "Stable non-empty deliverable identifier, unique within this proposal. Use prototype only for the existing prototype stage."
           },
           "member_id": {
             "type": "string",
@@ -2881,7 +3154,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
           },
           "title": {
             "type": "string",
-            "description": "Readable title for the user."
+            "description": "User-language title identifying the deliverable or diagram view."
           },
           "html": {
             "type": "string",
@@ -2951,7 +3224,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
 
 来源： [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
 
-协调器按配置名册派发任务，并分别提交架构图、原型与最终验收，供用户独立决定。分阶段执行必须引用已批准的原型与当前交付轮次。
+总经理提出可编辑的 BPMN 计划，并将部门任务派给负责人；负责人在已接受的任务与本部门范围内继续派单。计划与人工节点由真实用户批准。已采用专用软件流程的执行任务仍须引用已批准的原型和当前交付轮次。
 
 <a id="deepseek-aidsh-tool-agent-team"></a>
 

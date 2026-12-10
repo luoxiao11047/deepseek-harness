@@ -721,7 +721,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     dir: 'tool-team-workspace',
     source: 'packages/team/tool-team-workspace/src/index.ts',
     requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.teamWorkspace', 'ctx.subagents', 'an exact live configured participant'],
-    writes: ['tool/call', 'workspace-team/review', 'workspace-team/assignment', 'team/task', 'tool/result'],
+    writes: ['tool/call', 'workspace-team/review', 'workspace-team/deliverable-review', 'workspace-team/process-prepared', 'workspace-team/process', 'workspace-team/assignment', 'team/task', 'tool/result'],
     async mount(ctx) {
       await ctx.plugin(LlmRuntime)
       await ctx.plugin(AgentRegistry)
@@ -736,7 +736,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(TeamWorkspace)
       await ctx.plugin(ToolTeamWorkspace, { coordinatorTools: [] })
     },
-    note: 'The coordinator dispatches the configured roster and submits architecture diagrams, a prototype and final acceptance for separate user decisions. Staged execution requires the approved prototype and current delivery round.',
+    note: 'The general manager proposes editable BPMN plans and assigns department work to its head; heads delegate within their accepted task and department. Real-user decisions authorize plans and approval activities. Existing specialized software execution retains its approved prototype and current delivery-round requirements.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-agent-team',

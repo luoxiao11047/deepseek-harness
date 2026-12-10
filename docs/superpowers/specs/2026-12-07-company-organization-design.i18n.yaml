@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for 2026-12-07-company-organization-design.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/specs/2026-12-07-company-organization-design.md
+/one-person-company-organization-and-delivery-design:
+  en: 7ca5fc981b12221e
+  zh: 010edfdf7b388030
+/one-person-company-organization-and-delivery-design/summary:
+  en: 6fd32b0b2ea5b991
+  zh: 628c98109e25eb5f
+/one-person-company-organization-and-delivery-design/organization-and-work-sessions:
+  en: 9cb4ed6bb9ae8bf1
+  zh: 895a8ee3b1bd91a5
+/one-person-company-organization-and-delivery-design/organization-and-work-sessions/identity-in-conversations:
+  en: 484d4531bdd2967c
+  zh: fdce4ff24f74c902
+/one-person-company-organization-and-delivery-design/reviews-and-deliverables:
+  en: 22d5753b871b6ce5
+  zh: 032c6c4f2f764d9c
+/one-person-company-organization-and-delivery-design/reviews-and-deliverables/manual-and-manager-proposed-processes:
+  en: 59e4a9d0a563c22b
+  zh: 90aee51bec6783cb
+/one-person-company-organization-and-delivery-design/reviews-and-deliverables/software-workflow-template:
+  en: dcb85935e3c01237
+  zh: c0e9d7b1c9898a81
+/one-person-company-organization-and-delivery-design/persistence-and-approval-authority:
+  en: 16487ee77d7822da
+  zh: 1aa6e13884797f34
+/one-person-company-organization-and-delivery-design/scope:
+  en: 2453339004f5e628
+  zh: 451e4ddba666435b

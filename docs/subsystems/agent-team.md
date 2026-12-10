@@ -116,13 +116,23 @@ interface TeamProjection {
 
 The Web bundle also mounts [`teamWorkspace`](../../packages/team/team-workspace/README.md). `TeamMemberId` identifies a manually configured member independently of the member's free-text role. `TeamMemberConfig` contains the name, role, instructions and initial `ModelSelection`, with optional `description`, `enabled` and `capabilities`. Missing member `enabled` means true. `TeamWorkspaceMember.sessionId` reserves the continuable conversation identity on first dispatch; `started` becomes true when the parent catalog confirms actual creation. Waiting members remain editable and have no conversation link before creation. `TeamWorkspaceView` publishes `enabled`, a compare-and-set `revision`, `members`, the current `review` and any rejected-record `failure` through `SessionProjectionMap.teamWorkspace`.
 
+`TeamDepartmentConfig` associates a stable `TeamDepartmentId` with its name, responsibilities and optional enabled head. `TeamEmployeeConfig` can reference the department through `departmentId`. `TeamProfileSettings` groups employees, departments, the manager and versioned BPMN templates for revisioned settings operations. `workspace-team/management` records the accepted settings when the Session uses management features. Earlier organization records remain readable. `TeamWorkspaceView` exposes accepted settings and current process state. The [team service](../../packages/team/team-workspace/README.md#profile-defaults) defines when profile defaults apply.
+
+`TeamWorkflowTemplate` contains BPMN XML and an identity with a version. `ProposeTeamWorkflow` accepts that template or a generated graph. `StartTeamWorkflow` identifies the workspace revision and exact instance being accepted. `AdvanceTeamWorkflow` accepts named facts for an active attempt. A task with `reviewRequired` waits for a human decision after the service records the supporting `reviewTasks` and evidence. `DecideTeamWorkflowNode` identifies the exact attempt and activity and records the owner's decision. Confirmation checks the task revisions captured with the evidence. `workspace-team/process` records the instance, its graph and activity state. Assignment checkpoints bind delegated work to the actual caller, parent task and relevant process attempt.
+
+`TeamManagerConfig` and `TeamEmployeeConfig` can carry an `ImageAttachmentRef`. Avatar admission uses the attachment service and stores metadata in the `team_avatars` per-record storage domain, version 1. The profile read verifies the current profile reference. Session avatar reads require an authorized root and a reference recorded for that root. Both Remotes return an object with verified image bytes in `data`. See the [attachment reference](attachment.md) for the image representation.
+
 `MemberCapabilities` contains `skills` and `mcp` lists. A `MemberSkill` stores `name`, `description`, `enabled` and relative-path/base64 `files`. A `MemberMcp` stores `name`, `enabled`, `transport`, `command`, `args`, `env`, `cwd`, `url`, `headers` and `timeoutMs`; `env` and `headers` contain JSON-encoded string maps. Credential references remain unexpanded in these definitions. The [member resource reference](../../packages/team/team-workspace/README.md#member-resources) owns validation limits and configuration guidance.
+
+Session separation preserves each member's conversation and compaction state while profile and preset plugins follow their existing inheritance rules. The [member resource reference](../../packages/team/team-workspace/README.md#member-resources) defines preset lifetime and plugin-owned memory sharing; the [team tool configuration](../../packages/team/tool-team-workspace/README.md#use-this-package) defines exact-name permissions for tools registered before or after team initialization.
 
 The required `workspace-team/capabilities` event carries `memberId` and `capabilities`. The root writes it before a roster containing the additional member fields; a new child writes it before execution. Accepted child resources are keyed by Session identity in the `team_member_capabilities` storage domain. Existing child Sessions retain their accepted snapshot. Older readers that do not know the event reject the Session. Runtime assembly uses the serial `agent/created` event and member context without replacing inherited shared capabilities.
 
-`ConfigureTeamRequest` replaces the roster at `expectedRevision`. `RequestTeamReview` supplies the proposed requirements and workspace revision. `DecideTeamReview` contains both the workspace and review revisions, an `approve` or `request_changes` decision, and optional feedback. `TeamReview.status` is `pending`, `approved` or `changes-requested`; only the user Remote records a decision. `DispatchTeamRequest` identifies the member and idempotent request, describes the assignment and selects `planning` or `execution`; execution also requires the exact approved `reviewRevision`. Dependencies and advisory write scopes use the shared task board. `TeamDispatchReceipt` returns the request, member, child Session and task identities. An unresolved checkpoint exposes `TeamWorkspaceMember.recoveryRequestId`; the user supplies its request identity and current workspace revision through `ReleaseTeamAssignment` after inspecting the task and member conversation. Releasing retires that request without redelivering or deleting its history.
+`ConfigureTeamRequest` replaces the roster and any supplied departments at `expectedRevision`. `RequestTeamReview` supplies the proposal and workspace revision. `DecideTeamReview` contains both the workspace and review revisions, an `approve` or `request_changes` decision, and optional feedback. The `TeamReviewView` union exposes historical reviews and scoped reviews saved in the required `workspace-team/deliverable-review` event. Its `status` is `pending`, `approved` or `changes-requested`. Only the user Remote records a decision. `DispatchTeamRequest` identifies the member and idempotent request, describes the assignment and selects `planning` or `execution`. Execution also requires the exact approved `reviewRevision`. Dependencies and advisory write scopes use the shared task board. `TeamDispatchReceipt` returns the request, member, child Session and task identities. An unresolved checkpoint exposes `TeamWorkspaceMember.recoveryRequestId`. The user supplies its request identity and current workspace revision through `ReleaseTeamAssignment` after inspecting the task and member conversation. Releasing retires that request without redelivering or deleting its history.
 
-`TeamHistoryRequest.before` and `.after` hold exclusive event offsets keyed by source Session. `TeamHistoryPage` returns newest-first `entries`, continuation `before`, observed `heads` and `hasMore`. Each `TeamActivityEntry` retains `sourceSessionId`, `seq`, `time`, a message/task/execution/review/assignment kind, bounded text and applicable sender, recipient, phase or execution state. The response inspects a configured event budget; Session observation owns log preparation. Open the member conversation for streamed assistant text, tool output and deliverables.
+`RetireTeamWorkflowTask` identifies the displayed workspace revision, returned workflow instance and attempt, plus the old task and its revision. `RetireTeamTaskRequest` carries the task, revision and original owner for the task board's atomic stopped-owner check. `TeamWorkspaceView.workflowAssignments` contains derived `TeamWorkflowAssignment` values with member, Session, task, optional parent task and original attempt; task details remain in `agentTeam`. Retirement writes an existing deletion tombstone and leaves the workflow returned. The [recovery reference](../../packages/team/team-workspace/README.md) defines failures and explicit resumption.
+
+`TeamHistoryRequest.before` and `.after` hold exclusive event offsets keyed by source Session. `TeamHistoryPage` returns newest-first `entries`, continuation `before`, observed `heads` and `hasMore`. Each `TeamActivityEntry` retains `sourceSessionId`, `seq`, `time`, a message/task/execution/review/assignment/organization kind, bounded text and applicable sender, recipient, phase or execution state. The response inspects a configured event budget; Session observation owns log preparation. Open the member conversation for streamed assistant text, tool output and deliverables.
 
 ## Replay
 
@@ -198,6 +208,16 @@ listTasks(caller: Agent): TeamTaskView[]
  * @throws TEAM_TASK_PERSISTENCE_UNCONFIRMED when the task is visible but durability is unknown; read it before retrying.
  */
 async updateTask(caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal): Promise<TeamTaskView>
+
+/**
+ * Retire a stopped member's task for a trusted user command; this method is not a model tool or Remote.
+ * @param caller - Exact live root authorized by the user-facing service.
+ * @param request - Inspected task revision and original member owner.
+ * @param signal - Cancellation before the tombstone is appended.
+ * @returns Deleted task after its persistence barrier completes.
+ * @throws TEAM_TASK_PERSISTENCE_UNCONFIRMED when the tombstone is visible but durability is unknown.
+ */
+async retireTaskByUser(caller: Agent, request: RetireTeamTaskRequest, signal?: AbortSignal): Promise<TeamTaskView>
 ```
 
 Types: [Agent](core.md)
@@ -217,6 +237,13 @@ Root-owned role team. Human configuration and decisions are routed by authentica
  * @returns Detached workspace projection.
  */
 getState(agent: Agent): TeamWorkspaceView
+
+/**
+ * Resolve the caller's live departmental delegation role.
+ * @param agent - exact caller.
+ * @returns Whether this member currently heads its department.
+ */
+isDepartmentHead(agent: Agent): boolean
 
 /**
  * Check whether the current member assignment permits execution against the current approved proposal.
@@ -242,9 +269,10 @@ canOfferExecutionTools(agent: Agent): boolean
 @Remote async configure( agent: Agent, request: ConfigureTeamRequest, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
 
 /**
- * Submit a new proposal for user confirmation.
+ * Submit a global proposal for user confirmation; accepted running or returned workflows use node task-evidence confirmations.
+ * Changing accepted scope requires the exact running or returned attempt and scope.reason; rejection records no review.
  * @param agent - Live root coordinator.
- * @param request - New content and expected revision.
+ * @param request - New content, expected revision and an explicit workflowChange only for changed accepted scope.
  * @param signal - Cancellation before publication.
  * @returns Workspace containing the pending proposal.
  */
@@ -269,6 +297,16 @@ async requestReview( agent: Agent, request: RequestTeamReview, signal?: AbortSig
 @Remote async releaseAssignment( agent: Agent, request: ReleaseTeamAssignment, signal?: AbortSignal, ): Promise<TeamWorkspaceView>
 
 /**
+ * Retire one stopped member task from an earlier attempt without approving or resuming its returned workflow.
+ * @param agent - User-authorized live root coordinator.
+ * @param request - Displayed workflow, workspace and task revisions.
+ * @param signal - Cancellation before recording the task tombstone.
+ * @returns Workspace with its workflow still returned; task updates publish through the task projection.
+ * @throws TEAM_TASK_PERSISTENCE_UNCONFIRMED when a visible tombstone has unconfirmed durability; inspect the task before further action.
+ */
+@Remote async retireWorkflowTask(agent: Agent, request: RetireTeamWorkflowTask, signal?: AbortSignal): Promise<TeamWorkspaceView>
+
+/**
  * Interrupt the coordinator and its manually configured members without deleting their assignments.
  * @param agent - User-authorized root coordinator.
  * @param signal - Cancellation before issuing the interrupt.
@@ -285,16 +323,84 @@ async requestReview( agent: Agent, request: RequestTeamReview, signal?: AbortSig
 @Remote async history(agent: Agent, request: TeamHistoryRequest, signal?: AbortSignal): Promise<TeamHistoryPage>
 
 /**
+ * Admit a version for the synchronous profile-settings update.
+ * @param template - proposed template from the editor.
+ * @param signal - cancellation before caching the validated XML.
+ */
+@Remote async validateWorkflowTemplate(template: TeamWorkflowTemplate, signal?: AbortSignal): Promise<void>
+
+/**
+ * Propose the exact XML version shown on the manager's canvas.
+ * @param agent - root coordinator.
+ * @param request - bounded automatic graph or manual BPMN template.
+ * @param signal - cancellation before saving the proposal.
+ * @returns Workspace with a pending plan.
+ */
+@Remote async proposeWorkflow(agent: Agent, request: ProposeTeamWorkflow, signal?: AbortSignal): Promise<TeamWorkspaceView>
+
+/**
+ * Accept the displayed instance as the real user, retaining previously adopted review gates.
+ * @param agent - user-authorized root.
+ * @param request - exact instance and workspace revision.
+ * @param signal - cancellation before saving the decision.
+ * @returns Workspace with the approved process attempt.
+ */
+@Remote async startWorkflow(agent: Agent, request: StartTeamWorkflow, signal?: AbortSignal): Promise<TeamWorkspaceView>
+
+/**
+ * Decide a ready human activity and record a new attempt on return.
+ * @param agent - user-authorized root.
+ * @param request - exact attempt, activity and decision.
+ * @param signal - cancellation before publication.
+ * @returns Workspace with the recorded decision.
+ */
+@Remote async decideNode(agent: Agent, request: DecideTeamWorkflowNode, signal?: AbortSignal): Promise<TeamWorkspaceView>
+
+/**
+ * Advance ready agent activities using their completed board tasks and recorded member output.
+ * @param agent - exact root coordinator.
+ * @param request - displayed attempt and immutable named routing facts.
+ * @param signal - cancellation while reading evidence.
+ * @returns Current workflow progress.
+ */
+async advanceWorkflow(agent: Agent, request: AdvanceTeamWorkflow, signal?: AbortSignal): Promise<TeamWorkspaceView>
+
+/**
  * Deliver a planning or approved execution assignment exactly once per request identity.
- * @param agent - Exact live coordinator.
+ * @param actor - Exact live coordinator or department head.
  * @param request - Member assignment, idempotency identity and applicable approved revision.
  * @param signal - Cancellation before cross-Session delivery.
  * @returns Accepted assignment and child Session identities.
  */
-async dispatch( agent: Agent, request: DispatchTeamRequest, signal?: AbortSignal, ): Promise<TeamDispatchReceipt>
+async dispatch( actor: Agent, request: DispatchTeamRequest, signal?: AbortSignal, ): Promise<TeamDispatchReceipt>
+
+/**
+ * Admit an image for later selection in the profile Settings form.
+ * @param request - Canonical base64 image and declared media type.
+ * @param signal - Caller cancellation.
+ * @returns The normalized attachment reference to save through Settings.
+ */
+@Remote uploadAvatar(request: EncodedImageAttachment, signal: AbortSignal): Promise<ImageAttachmentRef>
+
+/**
+ * Read a current profile avatar by its attachment ID.
+ * @param attachmentId - Reference ID cited by the current profile Settings roster.
+ * @param signal - Caller cancellation.
+ * @returns Verified image bytes in the binary response's `data` field.
+ */
+@Remote readAvatar(attachmentId: AttachmentId, signal: AbortSignal): Promise<{ readonly data: Uint8Array }>
+
+/**
+ * Read an avatar from any accepted organization snapshot of the authorized root.
+ * @param sessionId - Root Session whose history the caller may read.
+ * @param attachmentId - Reference ID cited by that Session.
+ * @param signal - Caller cancellation.
+ * @returns Verified image bytes in the binary response's `data` field.
+ */
+@Remote({ resources: { session: sessionId => [sessionId] } }) readSessionAvatar(sessionId: SessionId, attachmentId: AttachmentId, signal: AbortSignal): Promise<{ readonly data: Uint8Array }>
 ```
 
-Types: [Agent](core.md)
+Types: [Agent](core.md) · [AttachmentId](attachment.md) · [EncodedImageAttachment](attachment.md) · [ImageAttachmentRef](attachment.md) · [SessionId](core.md)
 
 Source: [`packages/team/team-workspace/src/index.ts`](../../packages/team/team-workspace/src/index.ts)
 <!-- END GENERATED cordis-surface -->

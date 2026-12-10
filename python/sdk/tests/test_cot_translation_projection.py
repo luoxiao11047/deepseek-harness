@@ -16,6 +16,10 @@ EXPECTED_ROOT = Path(__file__).parent / "expected"
 @pytest.mark.parametrize("fixture, event_types", [
     ("cot-translation-projection.json", ("plugin:translator/request", "plugin:translator/result")),
     ("team-mode-projection.json", ("team/mode",)),
+    ("company-team-projection.json", (
+        "workspace-team/management", "workspace-team/process", "workspace-team/deliverable-review",
+        "workspace-team/process-prepared",
+    )),
 ])
 def test_session_records_retain_raw_events_and_original_main_response(
     tmp_path: Path, fixture: str, event_types: tuple[str, ...],
@@ -45,9 +49,10 @@ for line in sys.stdin:
         notify("session.event", {"sessionId": session_id, "event": {"type": "turn/start", "seq": 1, "time": 0, "data": {"turn": 0}}})
         notify("session.event", {"sessionId": session_id, "event": {"type": "assistant/message", "seq": 2, "time": 0,
             "data": {"message": {"role": "assistant", "content": [{"type": "text", "text": os.environ["MAIN_RESPONSE"]}]}}}})
-        for event in json.loads(os.environ["AUDIT_EVENTS"]):
+        audit_events = json.loads(os.environ["AUDIT_EVENTS"])
+        for event in audit_events:
             notify("session.event", {"sessionId": session_id, "event": event})
-        notify("session.event", {"sessionId": session_id, "event": {"type": "turn/end", "seq": 5, "time": 0,
+        notify("session.event", {"sessionId": session_id, "event": {"type": "turn/end", "seq": 3 + len(audit_events), "time": 0,
             "data": {"turn": 0, "reason": {"kind": "completed"}}}})
         notify("session.status", {"sessionId": session_id, "status": "idle"})
         continue
@@ -77,7 +82,7 @@ for line in sys.stdin:
                            for block in event["data"]["message"]["content"] if block["type"] == "text"],
     }
     assert projection == expected
-    assert len(projection["auditEvents"]) == 2
+    assert len(projection["auditEvents"]) == len(expected["auditEvents"])
     for event in projection["auditEvents"]:
         assert "surfaceOp" not in event
         assert "sourceEventSeqs" not in event

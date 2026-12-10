@@ -48,7 +48,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-subagent` | `list_subagent_models`, `subagent` | `ctx.tools`, `ctx.subagents`, `ctx.systemPrompt`, `ctx.sessionProjections`, `ctx.llm for model discovery and selected-route validation` | `tool/call`, `tool/result`, `child session events through the chosen provider` | `subagent`, `subagent_fork` | The load-time `toolName` selects the delegation name (default `subagent`); `modelSelection` adds optional route fields. `modelDiscovery` defaults off and registers shared discovery on one instance per scope. Web and Desktop presets enable spawn discovery and route fields and leave `subagent_fork` route fields disabled. The Host settings service records authorization for each new top-level Session; child Sessions inherit it. Without a recorded policy, discovery and explicit selection permit only the current parent route. Every delegation returns the child's name promptly; local children accept follow-ups, while external backends report their single execution automatically. |
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`, `list_agents`, `send_message`, `wait_agent` | `ctx.tools`, `ctx.subagents`, `ctx.agents` | `tool/call`, `tool/result`, `child session events through ctx.subagents` | - | The shared control tools discover and contact agents in the subagent tree, interrupt owned descendants, and wait for input in the caller’s inbox. Provider-bound `tool-subagent` instances supply delegation tools. |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
-| `@deepseek-ai/dsh-tool-team-workspace` | `team_workspace_dispatch`, `team_workspace_read`, `team_workspace_request_review` | `ctx.tools`, `ctx.systemPrompt`, `ctx.teamWorkspace`, `ctx.subagents`, `an exact live configured participant` | `tool/call`, `workspace-team/review`, `workspace-team/assignment`, `team/task`, `tool/result` | - | The coordinator dispatches the configured roster and submits architecture diagrams, a prototype and final acceptance for separate user decisions. Staged execution requires the approved prototype and current delivery round. |
+| `@deepseek-ai/dsh-tool-team-workspace` | `team_workspace_advance_workflow`, `team_workspace_dispatch`, `team_workspace_propose_workflow`, `team_workspace_read`, `team_workspace_request_review` | `ctx.tools`, `ctx.systemPrompt`, `ctx.teamWorkspace`, `ctx.subagents`, `an exact live configured participant` | `tool/call`, `workspace-team/review`, `workspace-team/deliverable-review`, `workspace-team/process-prepared`, `workspace-team/process`, `workspace-team/assignment`, `team/task`, `tool/result` | - | The general manager proposes editable BPMN plans and assigns department work to its head; heads delegate within their accepted task and department. Real-user decisions authorize plans and approval activities. Existing specialized software execution retains its approved prototype and current delivery-round requirements. |
 | `@deepseek-ai/dsh-tool-agent-team` | `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `an exact live Team member Agent` | `tool/call`, `team/task`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode; their result report instruction appears only while Team mode is off. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. `enter_worktree` moves the Session into the worktree a name selects in the pool of the checkout it works in, creating a new branch and checkout from a pinned local commit under existing write permissions when none has that name. `exit_worktree` returns the Session to the checkout it came from; the branch and checkout remain. |
@@ -2722,6 +2722,65 @@ The kind-agnostic background-job controller: background bash commands and PTY se
 
 ## `@deepseek-ai/dsh-tool-team-workspace`
 
+### `team_workspace_advance_workflow`
+
+Advance the accepted workflow from completed assigned work and recorded evidence. Returns node progress; human approval nodes remain waiting for the user.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "expected_revision": {
+      "type": "integer"
+    },
+    "instance_id": {
+      "type": "string"
+    },
+    "attempt": {
+      "type": "integer",
+      "description": "Exact current attempt from team_workspace_read; old attempts cannot advance new work."
+    },
+    "data": {
+      "type": "array",
+      "description": "Named, evidence-supported workflow facts for structured conditions.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ]
+      }
+    }
+  },
+  "required": [
+    "expected_revision",
+    "instance_id",
+    "attempt"
+  ]
+}
+```
+
+Source: [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
+
 ### `team_workspace_dispatch`
 
 Dispatch a planning or approved execution assignment to a configured team member. Returns the accepted task and member conversation identifiers.
@@ -2736,7 +2795,7 @@ Dispatch a planning or approved execution assignment to a configured team member
     },
     "phase": {
       "type": "string",
-      "description": "Planning prepares architecture or prototype artifacts. Execution develops, tests or accepts the user's approved prototype.",
+      "description": "Planning prepares requirements, proposals and domain deliverables. Execution performs the user-approved work; adopted software workflows retain their recorded gates.",
       "enum": [
         "planning",
         "execution"
@@ -2744,7 +2803,7 @@ Dispatch a planning or approved execution assignment to a configured team member
     },
     "planning_stage": {
       "type": "string",
-      "description": "Required for staged planning. Prototype planning needs current architecture approval; architecture planning starts a new delivery workflow.",
+      "description": "Only for the specialized software workflow; general business planning omits this field. Prototype planning needs current architecture approval; architecture planning starts that workflow.",
       "enum": [
         "architecture",
         "prototype"
@@ -2772,7 +2831,7 @@ Dispatch a planning or approved execution assignment to a configured team member
     },
     "review_revision": {
       "type": "integer",
-      "description": "Approved prototype revision for staged execution, or the approved requirements revision for legacy execution."
+      "description": "For workflow-linked work, copy workflow.reviewRevision from team_workspace_read or the accepted parent assignment. Otherwise use the approved prototype revision for staged execution or approved requirements revision for legacy execution."
     },
     "blocked_by": {
       "type": "array",
@@ -2787,6 +2846,35 @@ Dispatch a planning or approved execution assignment to a configured team member
       "items": {
         "type": "string"
       }
+    },
+    "parent_task_id": {
+      "type": "string",
+      "description": "Required when a department head delegates: the actual accepted department task containing this work."
+    },
+    "handover_from_task_id": {
+      "type": "string",
+      "description": "Explicitly hand over a settled department task after replacing its head; preserve its department, workflow and authorized scope."
+    },
+    "workflow": {
+      "type": "object",
+      "description": "Exact authorized workflow node and attempt for this work; department delegation retains the parent values.",
+      "additionalProperties": false,
+      "properties": {
+        "instanceId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "instanceId",
+        "nodeId",
+        "attempt"
+      ]
     }
   },
   "required": [
@@ -2795,6 +2883,161 @@ Dispatch a planning or approved execution assignment to a configured team member
     "subject",
     "description",
     "request_id"
+  ]
+}
+```
+
+Source: [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
+
+### `team_workspace_propose_workflow`
+
+Propose a saved BPMN template or generate an editable company workflow. Returns a pending plan for the user to inspect and start; this action does not authorize execution.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "expected_revision": {
+      "type": "integer",
+      "description": "Current workspace revision from team_workspace_read."
+    },
+    "template_id": {
+      "type": "string",
+      "description": "Use an existing template id from the company directory; pair with template_version and omit the new-plan fields."
+    },
+    "template_version": {
+      "type": "integer",
+      "description": "Exact saved template version."
+    },
+    "id": {
+      "type": "string",
+      "description": "Stable identity for a new generated plan; pair with version, name, nodes and edges."
+    },
+    "version": {
+      "type": "integer",
+      "description": "Positive version of the newly generated plan."
+    },
+    "name": {
+      "type": "string",
+      "description": "User-language plan title."
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Plan nodes with departments, responsibilities, outputs and human checkpoints. Use configured duties rather than fixed employee names.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end",
+              "agent",
+              "approval",
+              "exclusive",
+              "parallelSplit",
+              "parallelJoin"
+            ]
+          },
+          "department_id": {
+            "type": "string",
+            "description": "Configured department whose head receives this agent task."
+          },
+          "responsibilities": {
+            "type": "string",
+            "description": "Responsibilities and expertise required for this node."
+          },
+          "deliverables": {
+            "type": "array",
+            "description": "Named outputs the user can inspect.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completion_criteria": {
+            "type": "string",
+            "description": "Evidence and acceptance conditions required to finish the node."
+          },
+          "review_required": {
+            "type": "boolean",
+            "description": "Pause after this work node produces evidence and return a confirmation card in the main conversation. Prefer this over a separate approval node in new workflows; only the user can confirm completion."
+          },
+          "write_scopes": {
+            "type": "array",
+            "description": "Workspace-relative paths the user authorizes this node to change; omitted means no declared writes.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ]
+      }
+    },
+    "edges": {
+      "type": "array",
+      "description": "Explicit transitions and structured conditions. Parallel work must have an explicit join.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "object",
+            "description": "Compare a recorded workflow variable with a literal. No scripts or expression code.",
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "equals": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "field",
+              "equals"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to"
+        ]
+      }
+    }
+  },
+  "required": [
+    "expected_revision"
   ]
 }
 ```
@@ -2811,7 +3054,7 @@ Read the configured team, current review, approved delivery baselines and worksp
   "properties": {
     "member_id": {
       "type": "string",
-      "description": "Include the instructions for this roster member."
+      "description": "Include this employee's instructions, enabled skill descriptions, MCP names and current activity for candidate selection. Private skill files and connection configuration are omitted."
     }
   }
 }
@@ -2821,7 +3064,7 @@ Source: [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool
 
 ### `team_workspace_request_review`
 
-Submit architecture, prototype or final acceptance for the user's decision. Returns the pending review revision and stage.
+Request the user's decision on a plan, domain deliverables or a change to accepted scope. Returns the pending review revision and optional software stage. Ordinary BPMN checkpoints use node confirmation.
 
 ```json
 {
@@ -2837,11 +3080,47 @@ Submit architecture, prototype or final acceptance for the user's decision. Retu
     },
     "stage": {
       "type": "string",
-      "description": "Architecture starts staged delivery with three diagrams. Prototype follows architecture approval. Acceptance follows development, testing and three passing internal checks. Omit only for an existing legacy workflow.",
+      "description": "Select or continue the specialized software delivery workflow outside BPMN; retain its recorded stage and baseline requirements. General business reviews omit this field.",
       "enum": [
         "architecture",
         "prototype",
         "acceptance"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "description": "Required for new general or architecture deliverables and every workflow_change. Name the business scope or proposed change in the user's language, with its impact, selected outputs and omissions.",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Human-readable task scope or review checkpoint; not a fixed role or industry identifier."
+        },
+        "reason": {
+          "type": "string",
+          "description": "For workflow_change, explain what changes in the accepted scope or plan. Otherwise explain the chosen deliverables, including why a small change needs no diagrams."
+        }
+      },
+      "required": [
+        "label",
+        "reason"
+      ]
+    },
+    "workflow_change": {
+      "type": "object",
+      "description": "Only for a real change to accepted BPMN scope or plan. Required while that workflow is running or returned; copy its current id and attempt from team_workspace_read and supply scope.reason. Omit for reviews outside BPMN.",
+      "additionalProperties": false,
+      "properties": {
+        "instance_id": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "instance_id",
+        "attempt"
       ]
     },
     "base_revision": {
@@ -2854,20 +3133,14 @@ Submit architecture, prototype or final acceptance for the user's decision. Retu
     },
     "artifacts": {
       "type": "array",
-      "description": "Three distinct architecture diagrams, or one complete product prototype. All review text, artifact HTML and reports together are limited to 65,536 serialized characters.",
+      "description": "Deliverables appropriate to this scope, with unique stable kinds and readable titles. Software diagram views follow the task guidance, not a fixed server enumeration. The complete proposal, including scope, HTML and reports, is limited to 65,536 serialized characters.",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "kind": {
             "type": "string",
-            "description": "View represented by this artifact.",
-            "enum": [
-              "product-architecture",
-              "project-architecture",
-              "technical-architecture",
-              "prototype"
-            ]
+            "description": "Stable non-empty deliverable identifier, unique within this proposal. Use prototype only for the existing prototype stage."
           },
           "member_id": {
             "type": "string",
@@ -2875,7 +3148,7 @@ Submit architecture, prototype or final acceptance for the user's decision. Retu
           },
           "title": {
             "type": "string",
-            "description": "Readable title for the user."
+            "description": "User-language title identifying the deliverable or diagram view."
           },
           "html": {
             "type": "string",
@@ -2945,7 +3218,7 @@ Submit architecture, prototype or final acceptance for the user's decision. Retu
 
 Source: [`packages/team/tool-team-workspace/src/index.ts`](../packages/team/tool-team-workspace/src/index.ts)
 
-The coordinator dispatches the configured roster and submits architecture diagrams, a prototype and final acceptance for separate user decisions. Staged execution requires the approved prototype and current delivery round.
+The general manager proposes editable BPMN plans and assigns department work to its head; heads delegate within their accepted task and department. Real-user decisions authorize plans and approval activities. Existing specialized software execution retains its approved prototype and current delivery-round requirements.
 
 <a id="deepseek-aidsh-tool-agent-team"></a>
 

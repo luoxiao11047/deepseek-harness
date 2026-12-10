@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write deploy/docker/auth/README.md
 /docker-password-authentication:
-  en: 5d65738f016962fe
-  zh: 5ed0a3e9f48c2b03
+  en: 922a6c1dd744797d
+  zh: 536c8aaea6ea2d0d

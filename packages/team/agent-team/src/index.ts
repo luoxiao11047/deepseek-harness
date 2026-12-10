@@ -15,6 +15,7 @@ import type { TeamTaskId } from './types.ts'
 import type {
   Config,
   CreateTeamTaskRequest,
+  RetireTeamTaskRequest,
   TeamTaskView,
   UpdateTeamTaskRequest,
 } from './types.ts'
@@ -158,6 +159,18 @@ export class TeamService extends TypertRemoteService {
    */
   async updateTask(caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal): Promise<TeamTaskView> {
     return await this.tasks.update(caller, this.ctx.subagents.rootOf(caller), request, signal)
+  }
+
+  /**
+   * Retire a stopped member's task for a trusted user command; this method is not a model tool or Remote.
+   * @param caller - Exact live root authorized by the user-facing service.
+   * @param request - Inspected task revision and original member owner.
+   * @param signal - Cancellation before the tombstone is appended.
+   * @returns Deleted task after its persistence barrier completes.
+   * @throws TEAM_TASK_PERSISTENCE_UNCONFIRMED when the tombstone is visible but durability is unknown.
+   */
+  async retireTaskByUser(caller: Agent, request: RetireTeamTaskRequest, signal?: AbortSignal): Promise<TeamTaskView> {
+    return this.tasks.retireByUser(caller, this.ctx.subagents.rootOf(caller), request, signal)
   }
 
 }

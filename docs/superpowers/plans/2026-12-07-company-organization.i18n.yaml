@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-07-company-organization.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/superpowers/plans/2026-12-07-company-organization.md
+/one-person-company-implementation-plan:
+  en: 47f8f8b84ebdeef2
+  zh: e885acd0e986452f
+/one-person-company-implementation-plan/organization-settings:
+  en: e4f1fb01a3eb67ab
+  zh: 029594449e87d56a
+/one-person-company-implementation-plan/session-state-and-dispatch:
+  en: 6f4ba6c75dd45096
+  zh: 6432966059b22cd1
+/one-person-company-implementation-plan/reviews-and-software-guidance:
+  en: 24631777cd22fdd4
+  zh: cb5c8b9fe3241243
+/one-person-company-implementation-plan/integration:
+  en: 4827a3ee72842060
+  zh: 481430cd04db500b

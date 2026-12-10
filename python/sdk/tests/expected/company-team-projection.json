@@ -1,0 +1,466 @@
+{
+  "finalResponse": "COMPANY_REVIEW_PENDING",
+  "auditEvents": [
+    {
+      "type": "workspace-team/management",
+      "seq": 3,
+      "time": 0,
+      "data": {
+        "enabled": true,
+        "members": [
+          {
+            "id": "researcher",
+            "name": "Researcher",
+            "role": "Analyst",
+            "instructions": "Gather requirements and identify open questions.",
+            "description": "Gather customer requirements with private research guidance.",
+            "enabled": true,
+            "capabilities": {
+              "skills": [
+                {
+                  "name": "interview-guide",
+                  "description": "Ask one focused customer question at a time.",
+                  "enabled": true,
+                  "files": {
+                    "SKILL.md": "LS0tCm5hbWU6IGludGVydmlldy1ndWlkZQpkZXNjcmlwdGlvbjogQXNrIG9uZSBmb2N1c2VkIGN1c3RvbWVyIHF1ZXN0aW9uIGF0IGEgdGltZS4KLS0tCgpBc2sgb25lIHF1ZXN0aW9uIGF0IGEgdGltZS4K"
+                  }
+                }
+              ],
+              "mcp": []
+            },
+            "model": {
+              "provider": "role-team-replay",
+              "model": "deepseek-v4-flash"
+            },
+            "departmentId": "finance"
+          },
+          {
+            "id": "reviewer",
+            "name": "Reviewer",
+            "role": "Analyst",
+            "instructions": "Review the proposed requirements for omissions.",
+            "model": {
+              "provider": "role-team-replay",
+              "model": "deepseek-v4-flash"
+            },
+            "departmentId": "finance"
+          }
+        ],
+        "departments": [
+          {
+            "id": "finance",
+            "name": "Finance",
+            "responsibilities": "Prepare cash-flow forecasts and verify financial evidence.",
+            "leaderMemberId": "researcher"
+          }
+        ],
+        "manager": {
+          "name": "General manager"
+        }
+      }
+    },
+    {
+      "type": "workspace-team/process",
+      "seq": 4,
+      "time": 0,
+      "data": {
+        "id": "{{id:1}}",
+        "template": {
+          "id": "finance_process",
+          "version": 1,
+          "name": "Quarterly cash-flow review",
+          "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:dsh:team\"><bpmn:process id=\"CompanyProcess\"><bpmn:startEvent id=\"Start\" name=\"Start\"></bpmn:startEvent><bpmn:task id=\"OwnerReview\" name=\"Quarterly forecast\"><bpmn:documentation>{&quot;reviewRequired&quot;:true,&quot;departmentId&quot;:&quot;finance&quot;,&quot;completionCriteria&quot;:&quot;The owner confirms the forecast and its assumptions.&quot;}</bpmn:documentation></bpmn:task><bpmn:endEvent id=\"End\" name=\"End\"></bpmn:endEvent><bpmn:sequenceFlow id=\"ToReview\" sourceRef=\"Start\" targetRef=\"OwnerReview\"></bpmn:sequenceFlow><bpmn:sequenceFlow id=\"ToEnd\" sourceRef=\"OwnerReview\" targetRef=\"End\"></bpmn:sequenceFlow></bpmn:process></bpmn:definitions>"
+        },
+        "graph": {
+          "nodes": [
+            {
+              "id": "Start",
+              "name": "Start",
+              "kind": "start"
+            },
+            {
+              "reviewRequired": true,
+              "departmentId": "finance",
+              "completionCriteria": "The owner confirms the forecast and its assumptions.",
+              "id": "OwnerReview",
+              "name": "Quarterly forecast",
+              "kind": "agent"
+            },
+            {
+              "id": "End",
+              "name": "End",
+              "kind": "end"
+            }
+          ],
+          "edges": [
+            {
+              "id": "ToReview",
+              "from": "Start",
+              "to": "OwnerReview"
+            },
+            {
+              "id": "ToEnd",
+              "from": "OwnerReview",
+              "to": "End"
+            }
+          ]
+        },
+        "attempt": 1,
+        "status": "proposed",
+        "data": {},
+        "nodes": [
+          {
+            "nodeId": "Start",
+            "status": "waiting"
+          },
+          {
+            "nodeId": "OwnerReview",
+            "status": "waiting"
+          },
+          {
+            "nodeId": "End",
+            "status": "waiting"
+          }
+        ]
+      }
+    },
+    {
+      "type": "workspace-team/deliverable-review",
+      "seq": 5,
+      "time": 0,
+      "data": {
+        "content": "Review the quarterly cash-flow forecast, assumptions and financial evidence.",
+        "scope": {
+          "label": "Quarterly cash-flow plan",
+          "reason": "A financial planning task does not need a software architecture or prototype."
+        },
+        "artifacts": [
+          {
+            "kind": "cash-flow-report",
+            "memberId": "researcher",
+            "title": "Quarterly cash-flow forecast",
+            "html": "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Cash-flow forecast</title><h1>Quarterly forecast</h1><table><tr><th>Period</th><th>Forecast</th></tr><tr><td>Q1</td><td>100</td></tr></table></html>"
+          }
+        ],
+        "revision": 1,
+        "status": "pending"
+      }
+    },
+    {
+      "type": "workspace-team/process-prepared",
+      "seq": 6,
+      "time": 0,
+      "data": {
+        "baseRevision": 8,
+        "target": {
+          "id": "{{id:2}}",
+          "template": {
+            "id": "report",
+            "version": 1,
+            "name": "Report",
+            "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:dsh:team\"><bpmn:process id=\"CompanyProcess\"><bpmn:startEvent id=\"start\" name=\"Start\"></bpmn:startEvent><bpmn:task id=\"report\" name=\"Report\"><bpmn:documentation>{&quot;reviewRequired&quot;:false}</bpmn:documentation></bpmn:task><bpmn:endEvent id=\"end\" name=\"End\"></bpmn:endEvent><bpmn:sequenceFlow id=\"a\" sourceRef=\"start\" targetRef=\"report\"></bpmn:sequenceFlow><bpmn:sequenceFlow id=\"b\" sourceRef=\"report\" targetRef=\"end\"></bpmn:sequenceFlow></bpmn:process></bpmn:definitions>"
+          },
+          "graph": {
+            "nodes": [
+              {
+                "id": "start",
+                "name": "Start",
+                "kind": "start"
+              },
+              {
+                "reviewRequired": false,
+                "id": "report",
+                "name": "Report",
+                "kind": "agent"
+              },
+              {
+                "id": "end",
+                "name": "End",
+                "kind": "end"
+              }
+            ],
+            "edges": [
+              {
+                "id": "a",
+                "from": "start",
+                "to": "report"
+              },
+              {
+                "id": "b",
+                "from": "report",
+                "to": "end"
+              }
+            ]
+          },
+          "attempt": 1,
+          "status": "completed",
+          "reviewRevision": 1,
+          "data": {
+            "checked": true
+          },
+          "nodes": [
+            {
+              "nodeId": "start",
+              "status": "completed"
+            },
+            {
+              "nodeId": "report",
+              "status": "completed",
+              "evidence": "Acknowledged"
+            },
+            {
+              "nodeId": "end",
+              "status": "completed"
+            }
+          ]
+        },
+        "tasks": [
+          {
+            "taskId": "task-1",
+            "sessionId": "{{session:2}}",
+            "revision": 3
+          }
+        ]
+      }
+    }
+  ],
+  "auditNotifications": [
+    {
+      "method": "session.event",
+      "event": {
+        "type": "workspace-team/management",
+        "seq": 3,
+        "time": 0,
+        "data": {
+          "enabled": true,
+          "members": [
+            {
+              "id": "researcher",
+              "name": "Researcher",
+              "role": "Analyst",
+              "instructions": "Gather requirements and identify open questions.",
+              "description": "Gather customer requirements with private research guidance.",
+              "enabled": true,
+              "capabilities": {
+                "skills": [
+                  {
+                    "name": "interview-guide",
+                    "description": "Ask one focused customer question at a time.",
+                    "enabled": true,
+                    "files": {
+                      "SKILL.md": "LS0tCm5hbWU6IGludGVydmlldy1ndWlkZQpkZXNjcmlwdGlvbjogQXNrIG9uZSBmb2N1c2VkIGN1c3RvbWVyIHF1ZXN0aW9uIGF0IGEgdGltZS4KLS0tCgpBc2sgb25lIHF1ZXN0aW9uIGF0IGEgdGltZS4K"
+                    }
+                  }
+                ],
+                "mcp": []
+              },
+              "model": {
+                "provider": "role-team-replay",
+                "model": "deepseek-v4-flash"
+              },
+              "departmentId": "finance"
+            },
+            {
+              "id": "reviewer",
+              "name": "Reviewer",
+              "role": "Analyst",
+              "instructions": "Review the proposed requirements for omissions.",
+              "model": {
+                "provider": "role-team-replay",
+                "model": "deepseek-v4-flash"
+              },
+              "departmentId": "finance"
+            }
+          ],
+          "departments": [
+            {
+              "id": "finance",
+              "name": "Finance",
+              "responsibilities": "Prepare cash-flow forecasts and verify financial evidence.",
+              "leaderMemberId": "researcher"
+            }
+          ],
+          "manager": {
+            "name": "General manager"
+          }
+        }
+      }
+    },
+    {
+      "method": "session.event",
+      "event": {
+        "type": "workspace-team/process",
+        "seq": 4,
+        "time": 0,
+        "data": {
+          "id": "{{id:1}}",
+          "template": {
+            "id": "finance_process",
+            "version": 1,
+            "name": "Quarterly cash-flow review",
+            "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:dsh:team\"><bpmn:process id=\"CompanyProcess\"><bpmn:startEvent id=\"Start\" name=\"Start\"></bpmn:startEvent><bpmn:task id=\"OwnerReview\" name=\"Quarterly forecast\"><bpmn:documentation>{&quot;reviewRequired&quot;:true,&quot;departmentId&quot;:&quot;finance&quot;,&quot;completionCriteria&quot;:&quot;The owner confirms the forecast and its assumptions.&quot;}</bpmn:documentation></bpmn:task><bpmn:endEvent id=\"End\" name=\"End\"></bpmn:endEvent><bpmn:sequenceFlow id=\"ToReview\" sourceRef=\"Start\" targetRef=\"OwnerReview\"></bpmn:sequenceFlow><bpmn:sequenceFlow id=\"ToEnd\" sourceRef=\"OwnerReview\" targetRef=\"End\"></bpmn:sequenceFlow></bpmn:process></bpmn:definitions>"
+          },
+          "graph": {
+            "nodes": [
+              {
+                "id": "Start",
+                "name": "Start",
+                "kind": "start"
+              },
+              {
+                "reviewRequired": true,
+                "departmentId": "finance",
+                "completionCriteria": "The owner confirms the forecast and its assumptions.",
+                "id": "OwnerReview",
+                "name": "Quarterly forecast",
+                "kind": "agent"
+              },
+              {
+                "id": "End",
+                "name": "End",
+                "kind": "end"
+              }
+            ],
+            "edges": [
+              {
+                "id": "ToReview",
+                "from": "Start",
+                "to": "OwnerReview"
+              },
+              {
+                "id": "ToEnd",
+                "from": "OwnerReview",
+                "to": "End"
+              }
+            ]
+          },
+          "attempt": 1,
+          "status": "proposed",
+          "data": {},
+          "nodes": [
+            {
+              "nodeId": "Start",
+              "status": "waiting"
+            },
+            {
+              "nodeId": "OwnerReview",
+              "status": "waiting"
+            },
+            {
+              "nodeId": "End",
+              "status": "waiting"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "session.event",
+      "event": {
+        "type": "workspace-team/deliverable-review",
+        "seq": 5,
+        "time": 0,
+        "data": {
+          "content": "Review the quarterly cash-flow forecast, assumptions and financial evidence.",
+          "scope": {
+            "label": "Quarterly cash-flow plan",
+            "reason": "A financial planning task does not need a software architecture or prototype."
+          },
+          "artifacts": [
+            {
+              "kind": "cash-flow-report",
+              "memberId": "researcher",
+              "title": "Quarterly cash-flow forecast",
+              "html": "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Cash-flow forecast</title><h1>Quarterly forecast</h1><table><tr><th>Period</th><th>Forecast</th></tr><tr><td>Q1</td><td>100</td></tr></table></html>"
+            }
+          ],
+          "revision": 1,
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "method": "session.event",
+      "event": {
+        "type": "workspace-team/process-prepared",
+        "seq": 6,
+        "time": 0,
+        "data": {
+          "baseRevision": 8,
+          "target": {
+            "id": "{{id:2}}",
+            "template": {
+              "id": "report",
+              "version": 1,
+              "name": "Report",
+              "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><bpmn:definitions xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:dsh:team\"><bpmn:process id=\"CompanyProcess\"><bpmn:startEvent id=\"start\" name=\"Start\"></bpmn:startEvent><bpmn:task id=\"report\" name=\"Report\"><bpmn:documentation>{&quot;reviewRequired&quot;:false}</bpmn:documentation></bpmn:task><bpmn:endEvent id=\"end\" name=\"End\"></bpmn:endEvent><bpmn:sequenceFlow id=\"a\" sourceRef=\"start\" targetRef=\"report\"></bpmn:sequenceFlow><bpmn:sequenceFlow id=\"b\" sourceRef=\"report\" targetRef=\"end\"></bpmn:sequenceFlow></bpmn:process></bpmn:definitions>"
+            },
+            "graph": {
+              "nodes": [
+                {
+                  "id": "start",
+                  "name": "Start",
+                  "kind": "start"
+                },
+                {
+                  "reviewRequired": false,
+                  "id": "report",
+                  "name": "Report",
+                  "kind": "agent"
+                },
+                {
+                  "id": "end",
+                  "name": "End",
+                  "kind": "end"
+                }
+              ],
+              "edges": [
+                {
+                  "id": "a",
+                  "from": "start",
+                  "to": "report"
+                },
+                {
+                  "id": "b",
+                  "from": "report",
+                  "to": "end"
+                }
+              ]
+            },
+            "attempt": 1,
+            "status": "completed",
+            "reviewRevision": 1,
+            "data": {
+              "checked": true
+            },
+            "nodes": [
+              {
+                "nodeId": "start",
+                "status": "completed"
+              },
+              {
+                "nodeId": "report",
+                "status": "completed",
+                "evidence": "Acknowledged"
+              },
+              {
+                "nodeId": "end",
+                "status": "completed"
+              }
+            ]
+          },
+          "tasks": [
+            {
+              "taskId": "task-1",
+              "sessionId": "{{session:2}}",
+              "revision": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "assistantTexts": [
+    "COMPANY_REVIEW_PENDING"
+  ]
+}

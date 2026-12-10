@@ -12,7 +12,7 @@ export interface AssistantNodeInjected {
 }
 
 type AssistantNodeViewProps = ChatNodeViewProps<'assistant-step'> & InjectFace<AssistantNodeInjected>
-  & PropsRenderSlots<'conversation.chat.reasoning.body' | 'conversation.chat.message.images'>
+  & PropsRenderSlots<'conversation.chat.reasoning.body' | 'conversation.chat.message.images' | 'conversation.chat.assistant.author'>
 
 /** Streaming, settled, and interrupted Assistant states share one keyed renderer instance. */
 export const AssistantNodeView = memo(function AssistantNodeView({
@@ -46,9 +46,14 @@ export const AssistantNodeView = memo(function AssistantNodeView({
       : turnProcess.spec.answerStep === data.step && turnProcess.spec.inlineReasoning)
     && !turnProcess.open
   const revealProcess = useCallback(() => { turnProcess?.setOpen(true) }, [turnProcess])
+  const hasReply = groupPart !== 'reasoning' && data.blocks.some((block) => {
+    if (block.kind === 'text') return block.text.trim() !== ''
+    return block.kind !== 'reasoning' && block.kind !== 'tool-call'
+  })
   return (
     <AssistantMarkdown
       blocks={data.blocks}
+      author={hasReply ? renderSlot('conversation.chat.assistant.author', {}) : null}
       groupPart={groupPart}
       useDisclosure={useDisclosure}
       streaming={data.status === 'running'}

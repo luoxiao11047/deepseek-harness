@@ -843,6 +843,31 @@ describe('session.export download endpoint', () => {
     expect(reads[0]?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('exports manager and employee avatars from superseded organization records', async () => {
+    const former = storedImage(`sha256:${'a'.repeat(64)}`).ref
+    const current = storedImage(`sha256:${'b'.repeat(64)}`, 'image/webp').ref
+    const employeeAvatar = storedImage(`sha256:${'c'.repeat(64)}`, 'image/jpeg').ref
+    const employee = {
+      id: 'alice', name: 'Alice', role: 'Analyst', instructions: 'Analyze.',
+      model: { provider: 'mock', model: 'alpha' }, avatar: employeeAvatar,
+    }
+    const records = [
+      { type: 'workspace-team/management', seq: SessionSeq(0), time: 1000,
+        data: { enabled: true, manager: { name: 'Manager', instructions: 'Coordinate.', avatar: former }, members: [employee] } },
+      { type: 'workspace-team/management', seq: SessionSeq(1), time: 1001,
+        data: { enabled: false, manager: { name: 'Manager', instructions: 'Coordinate.', avatar: current }, members: [] } },
+    ] as SessionEvent[]
+    const api = await buildApi({ 'session-root': log('session-root', undefined, records) })
+    const response = await toFetchHandler(api).fetch(
+      new Request('http://host/api/session.export?sessionId=session-root'),
+    )
+    const files = unzipSync(await responseBytes(response))
+    expect(Object.keys(files).sort()).toEqual([
+      `media/${former.attachmentId}.png`, `media/${current.attachmentId}.webp`,
+      `media/${employeeAvatar.attachmentId}.jpg`, exportLogName,
+    ].sort())
+  })
+
   it('fails the whole export when a referenced file stream fails', async () => {
     const digest = 'b'.repeat(64)
     const id = `sha256:${digest}`

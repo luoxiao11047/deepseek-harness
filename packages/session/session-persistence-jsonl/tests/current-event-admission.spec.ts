@@ -8,11 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generationLogPath, scanLog } from '../src/format.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-// Model a reader built before staged delivery without changing the production catalog.
+// Model a reader built before staged delivery and company records without changing the production catalog.
 vi.mock('@deepseek-ai/dsh-session', async (importOriginal) => {
   const session = await importOriginal<typeof import('@deepseek-ai/dsh-session')>()
   return { ...session, KNOWN_SESSION_EVENT_TYPES: new Set(
-    [...session.KNOWN_SESSION_EVENT_TYPES].filter(type => type !== 'workspace-team/delivery-workflow'),
+    [...session.KNOWN_SESSION_EVENT_TYPES].filter(type => ![
+      'workspace-team/delivery-workflow', 'workspace-team/organization', 'workspace-team/deliverable-review',
+      'workspace-team/management', 'workspace-team/process',
+    ].includes(type)),
   ) }
 })
 
@@ -94,8 +97,21 @@ describe('current event admission at EOF', () => {
     expect((await readFile(path)).subarray(0, bytes.length)).toEqual(bytes)
   })
 
-  it('preserves staged delivery logs when a reader lacks the required workflow event', async () => {
-    const event = { type: 'workspace-team/delivery-workflow', seq: 1, time: 2, data: { version: 1 } }
+  it.each([
+    { type: 'workspace-team/delivery-workflow', data: { version: 1 } },
+    { type: 'workspace-team/organization', data: { enabled: false, members: [], departments: [] } },
+    { type: 'workspace-team/deliverable-review', data: {
+      revision: 1, content: 'Review the forecast.', status: 'pending', scope: { label: 'Finance', reason: 'Monthly review.' },
+    } },
+    { type: 'workspace-team/management', data: {
+      enabled: false, members: [], departments: [], manager: { name: 'General manager', instructions: 'Coordinate the configured departments.' },
+    } },
+    { type: 'workspace-team/process', data: {
+      id: 'process-instance', template: { id: 'finance', version: 1, name: 'Finance review', xml: '<definitions />' },
+      graph: { nodes: [], edges: [] }, status: 'proposed', attempt: 1, nodes: [], data: {},
+    } },
+  ])('preserves $type logs when a reader lacks the required event', async ({ type, data }) => {
+    const event = { type, seq: 1, time: 2, data }
     const bytes = Buffer.from(prefix + JSON.stringify(event) + '\n')
     const path = await store(bytes)
     const sourceStat = await stat(path)

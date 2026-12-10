@@ -9,20 +9,32 @@
   en: 06cd4b6786e49bbb
   zh: 46b81fd29228a076
 /deepseek-ai-dsh-client-ui-team-workspace/summary:
-  en: b095a038c91fa4c8
-  zh: 1fad489e0f57e706
+  en: 5c5e1e1beb6a4778
+  zh: 41508de223d960bc
 /deepseek-ai-dsh-client-ui-team-workspace/table-of-contents:
   en: 122f0d41696980b1
   zh: 7edab534f1b82f6c
 /deepseek-ai-dsh-client-ui-team-workspace/use-this-package:
-  en: ef512dda0d359024
-  zh: 2ee1c145bfde9112
+  en: edab35d20878d03e
+  zh: c47ce38c038fad6b
 /deepseek-ai-dsh-client-ui-team-workspace/understand-the-implementation:
-  en: 0e427c7d533006c0
-  zh: 0fe1a39f3d125e86
+  en: 4aba01da7bf75366
+  zh: bace4f1ecfcc387a
 /deepseek-ai-dsh-client-ui-team-workspace/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/company-example-presets:
+  en: 9706504083f10989
+  zh: fe6ccf36b988687e
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/company-example-presets/what-the-model-sees:
+  en: e65aa852d4d33586
+  zh: c7c54c62b21d5fe3
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/company-example-presets/token-effect:
+  en: f48e764b3c8bb787
+  zh: db800d2a89080b05
+/deepseek-ai-dsh-client-ui-team-workspace/model-experience/company-example-presets/kv-cache-effect:
+  en: 1faa6fbc1ed5d9bc
+  zh: 53897217b18ebc63
 /deepseek-ai-dsh-client-ui-team-workspace/model-experience/requirements-review-decisions:
   en: f2e6df7172576151
   zh: b5ce84098d2fb17c
@@ -36,8 +48,8 @@
   en: bc6553db260b1b0e
   zh: c74697e8fc7052a2
 /deepseek-ai-dsh-client-ui-team-workspace/known-limitations-and-deferred-work:
-  en: a61529868cb580fe
-  zh: 516300501e8b1ffe
+  en: 09e388288176456d
+  zh: 796bfefb38f33e79
 /deepseek-ai-dsh-client-ui-team-workspace/known-limitations-and-deferred-work/dev-note:
   en: 6169619ed7f412bb
   zh: 5aba6fad11967c2f

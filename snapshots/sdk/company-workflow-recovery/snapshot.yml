@@ -1,0 +1,7 @@
+version: 1
+scenario: company-workflow-recovery
+profile: sdk
+composition: sdk-upload
+recording: authored
+header:
+  class: sdk-company-team-review

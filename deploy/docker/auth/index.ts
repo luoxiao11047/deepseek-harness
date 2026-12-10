@@ -3,11 +3,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isAbsolute } from 'node:path'
-import { existsSync } from 'node:fs'
 import type { ConnectionTrustRequest, PeerScope } from '@deepseek-ai/dsh-client-connection'
 import { isLoopbackHost } from '@deepseek-ai/dsh-host-webserver'
 import { AccountStore } from './store.ts'
-import { renderLoginPage, type LoginNotice } from './login-page.ts'
+import { ADMIN_USERNAME, MAX_PASSWORD_BYTES } from './constants.ts'
+import { createSetupKey, type SetupKey } from './setup-key.ts'
+import { renderLoginPage, renderSetupPage, type LoginNotice, type SetupNotice } from './login-page.ts'
 
 /** Deployment authentication plugin name. */
 export const name = 'deployment-password-auth'
@@ -16,7 +17,7 @@ export const inject = ['connection', 'connection.authentication', 'webServer']
 
 /** Limits and persistent storage configured by the deployment overlay. */
 export interface Config {
-  /** Absolute location of the provisioned SQLite account database. */
+  /** Absolute location of the private SQLite account database, created on first startup. */
   databasePath: string
   /** Browser URL with a final slash; HTTP is allowed only on literal loopback addresses. */
   publicUrl: string
@@ -39,6 +40,7 @@ export const Config: z<Config> = z.object({
 
 const COOKIE_NAME = 'dsh-password-session'
 const MAX_BODY_BYTES = 4096
+const MAX_SETUP_BODY_BYTES = 8192
 const BODY_TIMEOUT_MS = 5000
 const MAX_ACTIVE_PEERS = 64
 const NO_STORE_HEADERS = {
@@ -62,11 +64,11 @@ const browserCredential = (headers: ConnectionTrustRequest['headers']): string |
   return matches.length === 1 ? matches[0]!.slice(COOKIE_NAME.length + 1) : undefined
 }
 
-const readForm = (request: IncomingMessage): Promise<URLSearchParams> => {
+const readForm = (request: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<URLSearchParams> => {
   if (request.headers['content-type']?.split(';', 1)[0]?.trim() !== 'application/x-www-form-urlencoded') {
     return Promise.reject(new LoginRequestError(415))
   }
-  if (Number(request.headers['content-length'] ?? 0) > MAX_BODY_BYTES) return Promise.reject(new LoginRequestError(413))
+  if (Number(request.headers['content-length'] ?? 0) > maxBytes) return Promise.reject(new LoginRequestError(413))
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
@@ -80,7 +82,7 @@ const readForm = (request: IncomingMessage): Promise<URLSearchParams> => {
     const fail = (status: number): void => { cleanup(); request.resume(); reject(new LoginRequestError(status)) }
     const onData = (chunk: Buffer): void => {
       size += chunk.length
-      if (size > MAX_BODY_BYTES) { fail(413); return }
+      if (size > maxBytes) { fail(413); return }
       chunks.push(chunk)
     }
     const onEnd = (): void => { cleanup(); resolve(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))) }
@@ -101,6 +103,12 @@ const loginResponse = (response: ServerResponse, status: number, notice?: LoginN
   response.end(renderLoginPage(notice, language))
 }
 
+const setupResponse = (response: ServerResponse, status: number, requiresCode: boolean, notice?: SetupNotice, request?: IncomingMessage): void => {
+  const language = request?.headers['accept-language']?.toLowerCase().startsWith('en') ? 'en' : 'zh'
+  response.writeHead(status, { ...NO_STORE_HEADERS, 'content-type': 'text/html; charset=utf-8' })
+  response.end(renderSetupPage(notice, language, requiresCode))
+}
+
 /**
  * Attach password authentication to the deployed Web profile.
  * @param ctx - plugin scope owning routes, Peers, and account storage.
@@ -109,16 +117,23 @@ const loginResponse = (response: ServerResponse, status: number, notice?: LoginN
 export const apply = async (ctx: Context, config: Config): Promise<void> => {
   const publicUrl = new URL(config.publicUrl)
   const secure = publicUrl.protocol === 'https:'
-  const localHttp = publicUrl.protocol === 'http:' && isLoopbackHost(publicUrl.hostname.replace(/^\[|\]$/gu, ''))
+  const loopback = isLoopbackHost(publicUrl.hostname.replace(/^\[|\]$/gu, ''))
+  const localHttp = publicUrl.protocol === 'http:' && loopback
   if ((!secure && !localHttp) || publicUrl.username || publicUrl.password || publicUrl.search || publicUrl.hash
     || !/^\/[A-Za-z0-9/_-]*\/$|^\/$/u.test(publicUrl.pathname)) {
     throw new Error('Password login requires HTTPS or a literal HTTP loopback URL ending in a slash')
   }
-  if (!isAbsolute(config.databasePath) || !existsSync(config.databasePath)) {
-    throw new Error('Provision the password account database before starting the Web profile')
+  if (!isAbsolute(config.databasePath)) {
+    throw new Error('Password account database requires an absolute path')
   }
   const store = AccountStore.open(config.databasePath)
-  if (!store.hasAccounts) { store.close(); throw new Error('Password account database has no provisioned account') }
+  let setupKey: SetupKey | undefined
+  try {
+    if (!store.hasAccounts && !loopback) setupKey = createSetupKey(config.databasePath)
+  } catch (error) {
+    store.close()
+    throw error
+  }
   const sessions = new Map<string, { peer: PeerScope; expiresAt: number; timer: ReturnType<typeof setTimeout> }>()
   const pending = new Set<Promise<void>>()
   const requests = new Set<IncomingMessage>()
@@ -167,6 +182,9 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact', path: '/', auth: 'anonymous',
     resource: async (request) => {
+      if (!store.hasAccounts) return new Response(request.method === 'HEAD' ? null : renderSetupPage(undefined,
+        request.headers.get('accept-language')?.toLowerCase().startsWith('en') ? 'en' : 'zh', !loopback),
+      { status: 401, headers: { ...NO_STORE_HEADERS, 'content-type': 'text/html; charset=utf-8' } })
       const peer = authenticate({ headers: request.headers })
       if (peer === undefined) return new Response(request.method === 'HEAD' ? null : renderLoginPage(undefined,
         request.headers.get('accept-language')?.toLowerCase().startsWith('en') ? 'en' : 'zh'),
@@ -181,24 +199,57 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
   const cookie = (value: string, maxAge: number): string => {
     return `${COOKIE_NAME}=${value}; Path=${publicUrl.pathname}; Max-Age=${String(maxAge)};${secure ? ' Secure;' : ''} HttpOnly; SameSite=Strict`
   }
-  const login = async (request: IncomingMessage, response: ServerResponse, logout: boolean): Promise<void> => {
+  const login = async (request: IncomingMessage, response: ServerResponse, mode: 'login' | 'logout' | 'setup'): Promise<void> => {
     if (request.method !== 'POST') { response.writeHead(405, { ...NO_STORE_HEADERS, allow: 'POST' }); response.end(); return }
     if (header(request.headers, 'host') !== publicUrl.host || header(request.headers, 'origin') !== publicUrl.origin
       || header(request.headers, 'sec-fetch-site') === 'cross-site') {
       response.writeHead(403, NO_STORE_HEADERS); response.end(); return
     }
-    if (stopped) { loginResponse(response, 503, 'unavailable', request); return }
-    if (logout) {
+    const setup = mode === 'setup'
+    const reply = (status: number, notice: 'invalid' | 'busy' | 'unavailable'): void => {
+      if (setup) setupResponse(response, status, !loopback, notice, request)
+      else loginResponse(response, status, notice, request)
+    }
+    if (stopped) { reply(503, 'unavailable'); return }
+    if (mode === 'logout') {
       const value = browserCredential(request.headers)
       if (value !== undefined) { store.revokeSession(value); await release(value) }
       response.writeHead(303, { ...NO_STORE_HEADERS, location: './', 'set-cookie': cookie('', 0) }); response.end(); return
     }
+    if (setup && store.hasAccounts) { response.writeHead(404, NO_STORE_HEADERS); response.end(); return }
+    if (setup && loopback && !isLoopbackHost(request.socket.remoteAddress ?? '')) {
+      response.writeHead(403, NO_STORE_HEADERS); response.end(); return
+    }
     if (pending.size >= config.maxConcurrentLogins || Date.now() < nextLoginAt) {
       response.setHeader('retry-after', String(Math.max(1, Math.ceil(config.minLoginIntervalMs / 1000))))
-      loginResponse(response, 429, 'busy', request); return
+      reply(429, 'busy'); return
     }
     nextLoginAt = Date.now() + config.minLoginIntervalMs
-    const form = await readForm(request)
+    const form = await readForm(request, setup ? MAX_SETUP_BODY_BYTES : MAX_BODY_BYTES)
+    if (setup) {
+      if (form.getAll('username').length !== 1 || form.get('username') !== ADMIN_USERNAME
+        || form.getAll('password').length !== 1 || form.getAll('confirmPassword').length !== 1
+        || form.getAll('setupCode').length > 1 || (!loopback && form.getAll('setupCode').length !== 1)) {
+        reply(400, 'invalid'); return
+      }
+      const password = form.get('password')!
+      if (password.length === 0 || Buffer.byteLength(password) > MAX_PASSWORD_BYTES) { reply(400, 'invalid'); return }
+      if (password !== form.get('confirmPassword')) { setupResponse(response, 400, !loopback, 'mismatch', request); return }
+      if (!loopback && !setupKey?.accepts(form.get('setupCode')!)) { reply(403, 'invalid'); return }
+      if (stopped || request.aborted || request.socket.destroyed || response.destroyed) return
+      const created = await store.initializeAdmin(password)
+      if (created) {
+        try {
+          setupKey?.remove()
+        } catch (_cleanupFailed) {
+          // The committed account keeps setup closed even if the obsolete private file remains.
+          ctx.logger.warn('Administrator initialized; removing its obsolete setup code file failed')
+        }
+      }
+      if (stopped || request.aborted || request.socket.destroyed || response.destroyed) return
+      if (!created) { loginResponse(response, 409, 'initialized', request); return }
+      response.writeHead(303, { ...NO_STORE_HEADERS, location: './' }); response.end(); return
+    }
     if (form.getAll('username').length !== 1 || form.getAll('password').length !== 1) {
       loginResponse(response, 401, 'invalid', request); return
     }
@@ -214,15 +265,20 @@ export const apply = async (ctx: Context, config: Config): Promise<void> => {
     })
     response.end()
   }
-  for (const path of ['/login', '/logout']) {
+  for (const mode of ['login', 'logout', 'setup'] as const) {
+    const path = '/' + mode
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path, auth: 'anonymous',
       handler(request, response) {
-        const task = login(request, response, path === '/logout').catch((error: unknown) => {
+        const task = login(request, response, mode).catch((error: unknown) => {
           if (response.destroyed || response.headersSent) return
-          if (error instanceof LoginRequestError) { loginResponse(response, error.status, 'invalid', request); return }
+          const reply = (status: number, notice: 'invalid' | 'unavailable'): void => {
+            if (mode === 'setup') setupResponse(response, status, !loopback, notice, request)
+            else loginResponse(response, status, notice, request)
+          }
+          if (error instanceof LoginRequestError) { reply(error.status, 'invalid'); return }
           ctx.logger.error('Password authentication storage failed')
-          loginResponse(response, 503, 'unavailable', request)
+          reply(503, 'unavailable')
         })
         pending.add(task)
         requests.add(request)

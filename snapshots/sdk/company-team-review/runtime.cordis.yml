@@ -1,0 +1,61 @@
+- id: llm-replay
+  config:
+    providers:
+      - id: role-team-replay
+        name: Role team replay
+        models:
+          - id: deepseek-v4-flash
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- insert:
+    - id: team-workspace
+      name: '@deepseek-ai/dsh-team-workspace'
+      config:
+        enabled: true
+        manager:
+          name: General manager
+        members:
+          - id: researcher
+            name: Researcher
+            role: Analyst
+            instructions: Gather requirements and identify open questions.
+            description: Gather customer requirements with private research guidance.
+            enabled: true
+            capabilities:
+              skills:
+                - name: interview-guide
+                  description: Ask one focused customer question at a time.
+                  enabled: true
+                  files:
+                    SKILL.md: >-
+                      LS0tCm5hbWU6IGludGVydmlldy1ndWlkZQpkZXNjcmlwdGlvbjogQXNrIG9uZSBmb2N1c2VkIGN1c3RvbWVyIHF1ZXN0aW9uIGF0IGEgdGltZS4KLS0tCgpBc2sgb25lIHF1ZXN0aW9uIGF0IGEgdGltZS4K
+              mcp: []
+            model:
+              provider: role-team-replay
+              model: deepseek-v4-flash
+            departmentId: finance
+          - id: reviewer
+            name: Reviewer
+            role: Analyst
+            instructions: Review the proposed requirements for omissions.
+            model:
+              provider: role-team-replay
+              model: deepseek-v4-flash
+            departmentId: finance
+        departments:
+          - id: finance
+            name: Finance
+            responsibilities: Prepare cash-flow forecasts and verify financial evidence.
+            leaderMemberId: researcher
+    - id: tool-team-workspace
+      name: '@deepseek-ai/dsh-tool-team-workspace'
+      config:
+        coordinatorTools:
+          - skill
+          - list_agents
+          - send_message
+          - team_task_get
+          - team_task_list
+          - wait_agent

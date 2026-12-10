@@ -16,9 +16,16 @@ The script checks TypeScript against the built dependency declarations, builds t
 docker build -t dsh-team:password-RELEASE .
 ```
 
-Before the first deployment, place the account database at `/var/lib/dsh-team-docker/auth/accounts.sqlite` and set the initial password through standard input as described in the [authentication instructions](auth/README.md). The database directory uses mode `0700`, the file uses `0600`, and both belong to `10001:10001`.
+For the first deployment, prepare the state directory for user `10001:10001` and start the container with Compose. Open the public Web page, obtain the private installation code and initialize the `admin` password as described in the [authentication instructions](auth/README.md). The account database is created at `/var/lib/dsh-team-docker/auth/accounts.sqlite`; its directory uses mode `0700` and the file uses `0600`.
 
-Place `compose.yaml` and `deploy.sh` in `/opt/dsh-team`. Production configuration can reside in `.env` in the same directory. After each successful deployment, `release.env` records the current image. Run the deployment script for subsequent releases.
+Place `compose.yaml` and `deploy.sh` in `/opt/dsh-team`. Production configuration can reside in `.env` in the same directory. Start the first instance with the desired image; omit `--env-file .env` when that file does not exist.
+
+```sh
+cd /opt/dsh-team
+DSH_IMAGE_NAME=dsh-team:password-RELEASE docker compose --project-name dsh-team --file compose.yaml --env-file .env up -d --no-build --pull never web
+```
+
+Complete browser initialization before running the deployment script for full acceptance. After each successful deployment, `release.env` records the current image. Subsequent releases use the same script.
 
 ```sh
 cd /opt/dsh-team
@@ -34,13 +41,13 @@ printf '%s' "$deployment_password" | bash deploy.sh dsh-team:password-RELEASE --
 unset deployment_password
 ```
 
-The normal verification uses a temporary session to check the page and WebSocket. `--password-stdin` also verifies that the supplied account password can log in. The password passes only through standard input.
+The health check accepts the locked initialization page as ready for setup. Full deployment verification refuses an uninitialized administrator and asks you to finish setup in the browser before retrying. Once initialized, normal verification uses a temporary session to check the page and WebSocket. `--password-stdin` also verifies that the supplied account password can log in. The password passes only through standard input.
 
 The script holds an exclusive deployment lock, waits for the new container to pass its health check, and runs the image's complete verification, including the login entry, authenticated page, and WebSocket. If verification fails, it restores the previous image and retains that image and the release record. After successful verification, it atomically updates `release.env` and removes the `dsh-team` image tag used by the previous container. If another container still references the image or the tag has changed, it retains the image and returns status `2`; the new release keeps running.
 
-The container serves on `127.0.0.1:3080` by default, with `https://shukei.cn/dsh/` as its public entry. The proxy must preserve `Host`, `Origin`, and WebSocket upgrade headers, forward the `/dsh/` path, and remove that prefix. The authentication plugin derives Cookie `Path=/dsh/` from the public URL; the proxy must preserve this Path.
+The container serves on `127.0.0.1:3080` by default, with `https://example.com/dsh/` as its public entry. The proxy must preserve `Host`, `Origin`, and WebSocket upgrade headers, forward the `/dsh/` path, and remove that prefix. The authentication plugin derives Cookie `Path=/dsh/` from the public URL; the proxy must preserve this Path.
 
-Environment variables or `.env` can set `DSH_WEB_PUBLIC_URL`, `DSH_WEB_TRUSTED_HOST`, `DSH_WEB_HOST_PORT`, and `DSH_STATE_DIR`. Load the release record when rebuilding the service manually with Compose.
+Copy [`.env.example`](.env.example) to a private `.env` and set your own `DSH_WEB_PUBLIC_URL` and `DSH_WEB_TRUSTED_HOST` before deployment. Environment variables or `.env` can also set `DSH_WEB_HOST_PORT` and `DSH_STATE_DIR`. Load the release record when rebuilding the service manually with Compose.
 
 ```sh
 docker compose --env-file .env --env-file release.env up -d --no-build web

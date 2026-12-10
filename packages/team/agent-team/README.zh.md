@@ -68,6 +68,7 @@ kind: "package-reference"
 
 成员通过标准 `list_agents` 发现整棵树，并通过 `send_message` 按名称联系另一成员。subagent 运行时负责路由、发送方归属和冷恢复。
 
+<a id="shared-task-board"></a>
 ### 共享任务板
 
 任何成员都可以添加任务，包含标题、详情、对其他任务的可选依赖，以及可选的文件触及提示。只有 pending 且全部依赖完成的任务才可 claim。认领被拒绝时，`TEAM_TASK_BLOCKED` 会指出当前非 pending 状态或依赖未完成；仍先检查所有权。
@@ -132,6 +133,8 @@ subagent 服务通过 `subagents.rootOf()` 解析当前在线调用者的根。�
 ### 共享任务板
 
 任务是完整的版本化快照。修改必须携带 `expectedRevision`；过期更新报告 `TEAM_TASK_STALE_REVISION`。数字形式的 `task-<n>` id 保持在安全整数范围内。删除的任务保留为重放墓碑，但不占用 `maxTasks`，也不出现在 `listTasks()` 中。规范化的工作区相对 `writeScopes` 会警告进行中工作的重叠，而不阻止认领或授权写入。
+
+可信的用户服务可调用 `retireTaskByUser`，删除已停止成员持有的未完成任务。任务事务在追加前检查在线根、所见修订、未改变的原所有者，以及所有者 Agent 未驻留。归属变化报告 `TEAM_TASK_OWNER_CHANGED`；所有者仍驻留报告 `TEAM_TASK_OWNER_ACTIVE`。已完成和已删除任务不能作废。任何未删除任务将目标列为前置依赖时均阻止删除，包括已完成的引用任务；目标自身的未完成前置依赖不阻止删除。作废保留任务描述、所有者和历史，不增加模型工具，也不发送恢复成员工作的消息。[流程服务](../team-workspace/README.zh.md#company-workflows)在调用前校验流程和用户决策要求。
 
 ### 持久性模型
 

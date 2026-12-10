@@ -867,16 +867,20 @@ include(registry: Pick<ToolRegistry, 'get' | 'getAll'>): () => void
 
 /**
  * Restrict inherited tools for the calling scope. Restrictions intersect;
- * the scope's own registrations and inclusions stay visible. `allow` names
- * must be ones an inherited registration or inclusion can offer; an
+ * the scope's own registrations and inclusions stay visible. By default,
+ * `allow` names must be ones an inherited registration or inclusion can offer; an
  * inclusion contributes its unscoped entries, so a tool a provider adds to
- * Agents later can be allowed in advance. `deny` accepts any name, so a
- * scope can deny a tool before anything offers it.
+ * Agents later can be allowed in advance. With `allowPendingNames: true`,
+ * `allow` also retains exact names nothing offers yet; unlisted inherited
+ * tools remain hidden when providers add tools. `deny` accepts any name,
+ * so a scope can deny a tool before anything offers it.
  * @param filter - inherited-tool mask: `allow` (keep only) and/or `deny` (remove).
+ * @param options - set `allowPendingNames` to true to accept names nothing offers yet; defaults to false.
  * @returns the exact disposer that lifts this restriction.
- * @throws Error when the context is unscoped, the filter is empty, a name is `run_code`, or an `allow` name is not inherited.
+ * @throws Error when the context is unscoped, the filter is empty, a name is `run_code`,
+ * or an `allow` name is not inherited and pending names are not enabled.
  */
-restrict(filter: ToolRestriction): () => void
+restrict(filter: ToolRestriction, options?: { allowPendingNames?: boolean }): () => void
 
 /**
  * Resolve one entry of the root a scope selects: a native root resolves the

@@ -48,12 +48,28 @@ function summarize(sourceSessionId: SessionId, event: SessionEvent, coordinatorI
         text: `#${event.data.revision} ${event.data.stage ?? 'requirements'} ${event.data.status}${
           event.data.deliveryRound === undefined ? '' : ` (round ${event.data.deliveryRound})`}: ${event.data.content.slice(0, 2048)}`,
       }
+    case 'workspace-team/deliverable-review':
+      return {
+        ...base,
+        kind: 'review',
+        text: `#${event.data.revision} ${event.data.scope.label} ${event.data.status}: ${event.data.content.slice(0, 2048)}`,
+      }
+    case 'workspace-team/process':
+      return { ...base,kind:'review',text:`${event.data.template.name} v${event.data.template.version} · ${event.data.status} · attempt ${event.data.attempt}` }
+    case 'workspace-team/management':
+    case 'workspace-team/organization': {
+      const { departments, members } = event.data
+      const entries = departments?.length ? departments : members
+      return { ...base, kind: 'organization', text: entries.map(row => row.name).join(', ').slice(0, 2048) }
+    }
     case 'workspace-team/assignment':
       return {
         ...base,
         kind: 'assignment',
         phase: event.data.request.phase,
         recipientSessionId: event.data.sessionId,
+        ...(event.data.delegatedBy && { senderSessionId:event.data.delegatedBy }),
+        ...(event.data.request.parentTaskId && { parentTaskId:event.data.request.parentTaskId }),
         text: `${event.data.request.subject}: ${event.data.error ?? event.data.status}`,
       }
     case 'team/task':

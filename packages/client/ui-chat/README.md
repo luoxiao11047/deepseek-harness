@@ -38,7 +38,9 @@ Image drag actions arrive through the image entry’s inject face from [ui-file-
 
 The session-scoped `conversation.chat.after` list slot lets plugins render content after the main Chat flow, inside its Markdown navigation delegate. Contributors provide their own data and controls without adding model inputs.
 
-The session-scoped `conversation.chat.turn.after` list slot places feature content after a loaded turn's last visible node or process group and before the next turn's input. Its owner data contains the current `turn`, optional `nextTurn`, and `first`, which identifies the first loaded turn. Contributions share the transcript's scrollport and Markdown navigation delegate; they supply their own read models without copying Session events or adding model inputs.
+The session-scoped `conversation.chat.flow.interval` list slot places feature content between visible root content messages and after the latest message. Its owner data contains optional timestamps `from` and `until` for the half-open interval `[from, until)`; the first interval has no `from`, and the last has no `until`. Root messages retain their recorded order, interval cutoffs never decrease, and equal-time contributions follow the root message. `first` identifies the earliest interval so contributors can display shared history controls once. Contributions remain outside folded process groups and share the transcript's scrollport and Markdown navigation delegate; they supply their own read models without copying Session events or adding model inputs.
+
+The session-scoped `conversation.chat.assistant.author` single slot displays an optional author label and avatar above Assistant replies. The contribution resolves the author using the standard `sessionId` prop and owns image loading and fallback.
 
 Sent generic-file attachments retain the draft's [file-card radius](../../../docs/ui-radius.md#radius-scale).
 

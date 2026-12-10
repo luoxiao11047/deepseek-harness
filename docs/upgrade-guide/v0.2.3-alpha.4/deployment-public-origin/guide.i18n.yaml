@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/deployment-public-origin/guide.md
+/:
+  en: 425e17648eda72bf
+  zh: d5425f736526f4a2
+/configure-the-docker-public-origin:
+  en: ce3b0b5a87b25065
+  zh: 89f969e9db50f6f4
+/configure-the-docker-public-origin/change:
+  en: 12999418156e20f6
+  zh: 41e2c4ec86cb3918
+/configure-the-docker-public-origin/migration:
+  en: 577ecd83bbb0114d
+  zh: ce76533d969cb891

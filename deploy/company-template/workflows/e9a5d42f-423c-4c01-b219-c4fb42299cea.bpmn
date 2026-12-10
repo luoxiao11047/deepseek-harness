@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:dsh:team">
+  <bpmn:process id="CompanyProcess">
+    <bpmn:startEvent id="Start" name="开始">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Scope" name="测试范围与环境确认">
+      <bpmn:documentation>{"departmentId":"27555d4a-6519-413e-80b5-720809883e2d","responsibilities":"明确待验证版本、环境、回归范围、账号及数据前提。","writeScopes":[],"reviewRequired":false,"deliverables":["测试范围","环境与前提清单","测试计划"],"completionCriteria":"版本和环境可定位，范围及未满足前提明确；不擅自修改环境或业务数据。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="VerificationSplit" name="业务与界面并行核验">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:task id="BusinessRegression" name="接口与业务回归">
+      <bpmn:documentation>{"departmentId":"27555d4a-6519-413e-80b5-720809883e2d","responsibilities":"验证接口和核心业务链路，记录实际执行证据及可复现问题。","writeScopes":[],"reviewRequired":false,"deliverables":["接口和核心链路结果","验证证据","缺陷清单"],"completionCriteria":"实际结果与预期逐项对应，失败、阻塞和未执行项如实记录。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="UiVerification" name="前端交互核验">
+      <bpmn:documentation>{"departmentId":"f4da003e-b473-4e49-8f2a-d8141f46a9dd","responsibilities":"由研发负责人组织前端人员核验页面状态、关键交互及适用终端表现；记录问题供质量汇总。","writeScopes":[],"reviewRequired":false,"deliverables":["页面与交互检查结果","设备或视口信息","可复现问题与证据"],"completionCriteria":"关键页面、正常与异常状态已检查，步骤和结果可复现；本独立回归流程仅核验，修复需要另行明确范围。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="VerificationJoin" name="核验结果汇总">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:task id="Quality" name="质量结论确认">
+      <bpmn:documentation>{"departmentId":"27555d4a-6519-413e-80b5-720809883e2d","responsibilities":"汇总实际结果、缺陷等级、覆盖空白及交付风险，提交用户确认。","writeScopes":[],"reviewRequired":true,"deliverables":["测试报告","缺陷优先级","通过、阻塞和未执行项清单"],"completionCriteria":"结论由实际执行证据支持，阻塞项及覆盖空白明确，不将发现缺陷的结果描述为全部通过；交用户确认。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Delivery" name="发布条件与后续事项确认">
+      <bpmn:documentation>{"departmentId":"6d7c482a-027c-4566-a995-72279e16dd7c","responsibilities":"结合质量结论核对发布条件、未完成事项和风险，向用户提交交付建议。","writeScopes":[],"reviewRequired":true,"deliverables":["发布条件核对表","剩余风险","后续任务建议"],"completionCriteria":"建议与质量结论一致，用户确认后结束核验；流程不自行发布、部署或修改环境。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End" name="完成">
+      <bpmn:incoming>Flow_9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start" targetRef="Scope" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Scope" targetRef="VerificationSplit" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="VerificationSplit" targetRef="BusinessRegression" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="VerificationSplit" targetRef="UiVerification" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="BusinessRegression" targetRef="VerificationJoin" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="UiVerification" targetRef="VerificationJoin" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="VerificationJoin" targetRef="Quality" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Quality" targetRef="Delivery" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Delivery" targetRef="End" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_CompanyProcess">
+    <bpmndi:BPMNPlane id="BPMNPlane_CompanyProcess" bpmnElement="CompanyProcess">
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="57" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Scope_di" bpmnElement="Scope">
+        <dc:Bounds x="175" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="VerificationSplit_di" bpmnElement="VerificationSplit">
+        <dc:Bounds x="350" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BusinessRegression_di" bpmnElement="BusinessRegression">
+        <dc:Bounds x="475" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="UiVerification_di" bpmnElement="UiVerification">
+        <dc:Bounds x="475" y="170" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="VerificationJoin_di" bpmnElement="VerificationJoin">
+        <dc:Bounds x="650" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Quality_di" bpmnElement="Quality">
+        <dc:Bounds x="775" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Delivery_di" bpmnElement="Delivery">
+        <dc:Bounds x="925" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_di" bpmnElement="End">
+        <dc:Bounds x="1107" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="93" y="70" />
+        <di:waypoint x="175" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="275" y="70" />
+        <di:waypoint x="350" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="400" y="70" />
+        <di:waypoint x="475" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="375" y="95" />
+        <di:waypoint x="375" y="210" />
+        <di:waypoint x="475" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="575" y="70" />
+        <di:waypoint x="650" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="575" y="210" />
+        <di:waypoint x="675" y="210" />
+        <di:waypoint x="675" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="700" y="70" />
+        <di:waypoint x="775" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="875" y="70" />
+        <di:waypoint x="925" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="1025" y="70" />
+        <di:waypoint x="1107" y="70" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

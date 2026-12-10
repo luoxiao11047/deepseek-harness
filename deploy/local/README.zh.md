@@ -4,14 +4,9 @@
 
 从当前仓库运行 Web profile，使用独立的 SQLite 登录账号、profile、会话和日志。请在仓库根目录使用 PowerShell 7.4 或更新版本，并将受支持的 Node.js 加入 `PATH`。按[开发环境设置](../../docs/development.zh.md)安装依赖。需要 Node.js `^24.22.3 || >=26.13.1`。
 
-## 创建登录账号
+## 初始化管理员
 
-首次运行时，将 `local` 换成所需的账号名，并在掩码提示中输入密码。初始化脚本从标准输入读取密码，将加盐哈希保存到 `.dsh-local/auth/accounts.sqlite`。
-
-```powershell
-$dshAccountDb = Join-Path $PWD.Path '.dsh-local/auth/accounts.sqlite'
-(Read-Host -MaskInput 'DSH password') | node --import tsx/esm ./deploy/docker/auth/provision.ts $dshAccountDb local
-```
+启动实例并打开本地 Web 页面。账号库为空时，在初始化表单中为固定账号 `admin` 输入并确认密码，没有默认密码。认证插件创建 `.dsh-local/auth/accounts.sqlite` 并保存加盐密码哈希。初始化完成后，页面显示登录表单。已有账号继续使用已设置的密码。
 
 ## 启动和停止
 
@@ -25,4 +20,4 @@ $dshAccountDb = Join-Path $PWD.Path '.dsh-local/auth/accounts.sqlite'
 
 默认使用 `.dsh-local/home` 存放 DSH 数据、`.dsh-local/agents` 存放用户技能、`.dsh-local/logs` 存放 Web 日志。Node、npm、pnpm 的缓存和临时文件也位于运行目录下。启动器仅在子进程环境中设置这些路径，并继承 Windows 系统应用与用户主目录的路径。
 
-若使用其他运行目录，请创建该目录自己的 `auth/accounts.sqlite`，并给启动和停止脚本传入相同的 `-RuntimeRoot`。默认端口被占用时，使用 `-Port` 指定其他端口。Web 自动化启动时可传入 `-BrowserPicker` 启用页内目录选择器。
+若使用其他运行目录，给启动和停止脚本传入相同的 `-RuntimeRoot`；新运行目录使用独立的网页初始化和 `auth/accounts.sqlite`。默认端口被占用时，使用 `-Port` 指定其他端口。Web 自动化启动时可传入 `-BrowserPicker` 启用页内目录选择器。

@@ -149,6 +149,8 @@ The atoms cannot read the application locale, so every piece of user-facing copy
 
 Inline link icons retain their full layout box and align to the current font’s cap-height center; links keep normal paragraph wrapping. Modal content without a description has a shorter heading-to-body gap. Close-button boxes share the body and footer’s trailing edge; their icons remain centered inside the larger hit targets. Risk warnings and acknowledgements share leading icon slots and text starts.
 
+`MarkdownFenceDecorator` adds document-local presentation around existing code-fence content. Its callback receives the language, source, streaming state and original renderer output, which it can retain for unhandled fences. It preserves inherited file navigation, images and plugin fence renderers; the nearest decorator scope wins. Without a decorator, Markdown keeps its existing DOM.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

@@ -484,6 +484,13 @@ describe('client bundle purity gate', () => {
     expect(() => resolveId('@deepseek-ai/dsh-plugin-manager/registry/internal')).toThrow(/purity/)
   })
 
+  it('inlines the company composition wire module without allowing plugin runtime imports', () => {
+    expect(resolveId('@deepseek-ai/dsh-team-workspace/profile-composition')).toBeNull()
+    expect(() => resolveId('@deepseek-ai/dsh-team-workspace')).toThrow(/purity/u)
+    expect(() => resolveId('@deepseek-ai/dsh-team-workspace/client')).toThrow(/purity/u)
+    expect(() => resolveId('@deepseek-ai/dsh-team-workspace/profile-composition/internal')).toThrow(/purity/u)
+  })
+
   it('omits unused RRULE code from a Cron-only browser import', async () => {
     const builds = await build({
       config: false, platform: 'browser', format: ['esm'], entry: ['cron-only'],

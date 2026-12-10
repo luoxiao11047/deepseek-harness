@@ -105,6 +105,137 @@ async function waitRunning(ctx: Context, id: SessionId): Promise<Agent> {
 }
 
 describe('Tree-owned task boards', () => {
+  it('retires an inactive owner task without recording completion or deleting its history', async () => {
+    const { ctx, lead } = await setup([textResponse('Partial work')])
+    const { childId } = await spawn(ctx, lead, 'worker')
+    await waitNoAgent(ctx, childId)
+    const prerequisite = await ctx.agentTeams.createTask(lead, { subject: 'prerequisite', description: 'not finished' })
+    const created = await ctx.agentTeams.createTask(lead, { subject: 'work', description: 'retained history' })
+    const assigned = await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: created.revision, action: 'reassign', owner: childId,
+    })
+    const blocked = await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: assigned.revision, action: 'set_dependencies', blockedBy: [prerequisite.id],
+    })
+    const retired = await ctx.agentTeams.retireTaskByUser(lead, {
+      taskId: created.id, expectedRevision: blocked.revision, ownerId: childId,
+    })
+    expect(retired).toMatchObject({ status: 'deleted', ownerId: childId, description: 'retained history', revision: 4 })
+    expect(durable(lead).tasks.find(task => task.id === created.id)).toMatchObject({ status: 'deleted' })
+    expect(lead.session.ownEvents().flatMap(event => event.type === 'team/task' && event.data.task.id === created.id
+      ? [event.data.task.status] : [])).toEqual(['pending', 'in_progress', 'in_progress', 'deleted'])
+  })
+
+  it.each(['awake', 'owner', 'revision'] as const)('rechecks %s after user retirement waits in the task queue', async (change) => {
+    const script: ConstructorParameters<typeof MockAdapter>[0] = Array.from({ length: 8 }, () => textResponse('Partial work'))
+    const { ctx, lead } = await setup(script)
+    const { childId } = await spawn(ctx, lead, 'worker')
+    await waitNoAgent(ctx, childId)
+    await lead.whenIdle()
+    const created = await ctx.agentTeams.createTask(lead, { subject: 'work', description: 'queued retirement' })
+    const assigned = await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: created.revision, action: 'reassign', owner: childId,
+    })
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const flush = ctx.sessions.flush.bind(ctx.sessions)
+    vi.spyOn(ctx.sessions, 'flush').mockImplementationOnce(async (session) => {
+      entered.resolve(undefined)
+      await release.promise
+      return flush(session)
+    })
+    const preceding = change === 'awake'
+      ? ctx.agentTeams.createTask(lead, { subject: 'other', description: 'hold the queue' })
+      : ctx.agentTeams.updateTask(lead, { taskId: created.id, expectedRevision: assigned.revision,
+        ...change === 'owner' ? { action: 'reassign' as const, owner: lead.id }
+          : { action: 'edit' as const, description: 'new revision' } })
+    await entered.promise
+    const retiring = ctx.agentTeams.retireTaskByUser(lead, {
+      taskId: created.id, expectedRevision: assigned.revision + (change === 'owner' ? 1 : 0), ownerId: childId,
+    })
+    const rejection = expect(retiring).rejects.toMatchObject({ code: change === 'awake' ? 'TEAM_TASK_OWNER_ACTIVE'
+      : change === 'owner' ? 'TEAM_TASK_OWNER_CHANGED' : 'TEAM_TASK_STALE_REVISION' })
+    try {
+      if (change === 'awake') {
+        script.unshift('hang')
+        await ctx.subagents.sendMessage(lead, childId, content('Continue'), { signal: SIGNAL })
+        await waitRunning(ctx, childId)
+      }
+    } finally {
+      release.resolve(undefined)
+      await Promise.allSettled([preceding, rejection])
+    }
+    await rejection
+    expect(ctx.agentTeams.getTask(lead, created.id).status).toBe('in_progress')
+  })
+
+  it.each(['pending', 'completed'] as const)('keeps a %s task reference when retiring its prerequisite', async (status) => {
+    const { ctx, lead } = await setup([textResponse('Partial work')])
+    const { childId } = await spawn(ctx, lead, 'worker')
+    await waitNoAgent(ctx, childId)
+    const created = await ctx.agentTeams.createTask(lead, { subject: 'work', description: 'referenced task' })
+    const assigned = await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: created.revision, action: 'reassign', owner: childId,
+    })
+    const dependent = await ctx.agentTeams.createTask(lead, { subject: 'consumer', description: 'retains prerequisite' })
+    let revision = dependent.revision
+    if (status === 'completed') {
+      const claimed = await ctx.agentTeams.updateTask(lead, { taskId: dependent.id, expectedRevision: revision, action: 'claim' })
+      revision = (await ctx.agentTeams.updateTask(lead, { taskId: dependent.id, expectedRevision: claimed.revision, action: 'complete' })).revision
+    }
+    await ctx.agentTeams.updateTask(lead, { taskId: dependent.id, expectedRevision: revision, action: 'set_dependencies', blockedBy: [created.id] })
+    await expect(ctx.agentTeams.retireTaskByUser(lead, {
+      taskId: created.id, expectedRevision: assigned.revision, ownerId: childId,
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_HAS_DEPENDENTS' })
+    expect(ctx.agentTeams.getTask(lead, created.id)).toMatchObject({ status: 'in_progress', revision: assigned.revision })
+  })
+
+  it('reports an unconfirmed user retirement after its tombstone is visible', async () => {
+    const { ctx, lead } = await setup([textResponse('Partial work')])
+    const { childId } = await spawn(ctx, lead, 'worker')
+    await waitNoAgent(ctx, childId)
+    const created = await ctx.agentTeams.createTask(lead, { subject: 'work', description: 'retained task' })
+    const assigned = await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: created.revision, action: 'reassign', owner: childId,
+    })
+    vi.spyOn(ctx.sessions, 'flush').mockRejectedValueOnce(new Error('storage unavailable'))
+    await expect(ctx.agentTeams.retireTaskByUser(lead, {
+      taskId: created.id, expectedRevision: assigned.revision, ownerId: childId,
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_PERSISTENCE_UNCONFIRMED' })
+    expect(ctx.agentTeams.getTask(lead, created.id)).toMatchObject({ status: 'deleted', revision: 3 })
+  })
+
+  it('refuses user retirement from a descendant even when it owns the task', async () => {
+    const { ctx, lead } = await setup(['hang'])
+    const { childId } = await spawn(ctx, lead, 'worker')
+    const child = await waitRunning(ctx, childId)
+    const created = await ctx.agentTeams.createTask(lead, { subject: 'work', description: 'owned by child' })
+    const assigned = await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: created.revision, action: 'reassign', owner: childId,
+    })
+    await expect(ctx.agentTeams.retireTaskByUser(child, {
+      taskId: created.id, expectedRevision: assigned.revision, ownerId: childId,
+    })).rejects.toMatchObject({ code: 'TEAM_LEAD_REQUIRED' })
+  })
+
+  it.each(['completed', 'deleted', 'missing'] as const)('preserves %s tasks when user retirement is stale', async (status) => {
+    const { ctx, lead } = await setup([textResponse('Partial work')])
+    const { childId } = await spawn(ctx, lead, 'worker')
+    await waitNoAgent(ctx, childId)
+    const created = await ctx.agentTeams.createTask(lead, { subject: 'work', description: 'retained task' })
+    const assigned = await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: created.revision, action: 'reassign', owner: childId,
+    })
+    const current = status === 'missing' ? assigned : await ctx.agentTeams.updateTask(lead, {
+      taskId: created.id, expectedRevision: assigned.revision, action: status === 'completed' ? 'complete' : 'delete',
+    })
+    await expect(ctx.agentTeams.retireTaskByUser(lead, {
+      taskId: status === 'missing' ? brandString<TeamTaskId>('absent') : current.id,
+      expectedRevision: current.revision, ownerId: childId,
+    })).rejects.toMatchObject({ code: status === 'missing' ? 'TEAM_TASK_NOT_FOUND' : 'TEAM_TASK_INVALID_TRANSITION' })
+    expect(ctx.agentTeams.getTask(lead, current.id)).toEqual(current)
+  })
+
   it.each(['spawn', 'fork'])('shares the configured root mode with real %s children', async (provider) => {
     const { ctx, lead } = await setup(['hang', 'hang'], { defaultEnabled: true }, false)
     expect(durable(lead).enabled).toBe(true)

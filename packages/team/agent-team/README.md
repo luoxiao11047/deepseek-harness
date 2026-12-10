@@ -68,6 +68,7 @@ Every root agent and its descendants form one Team. Task assignment accepts the 
 
 Members use standard `list_agents` to discover the tree and `send_message` to contact another member by name. The subagent runtime owns routing, sender attribution, and cold restoration.
 
+<a id="shared-task-board"></a>
 ### Shared task board
 
 Any member can add a task with a title, details, optional dependencies on other tasks, and optional hints about which files it will touch. A task is claimable only while pending and when every dependency is complete. A rejected claim identifies a non-pending status or unfinished dependencies with `TEAM_TASK_BLOCKED`; ownership checks still run first.
@@ -132,6 +133,8 @@ Peer messaging, Steer delivery, cold resume, and sender framing belong to the su
 ### Shared task board
 
 Tasks are complete versioned snapshots. Mutations require `expectedRevision`; stale updates report `TEAM_TASK_STALE_REVISION`. Numeric `task-<n>` ids stay within the safe-integer range. Deleted tasks remain replay tombstones but do not consume `maxTasks` or appear in `listTasks()`. Normalized workspace-relative `writeScopes` warn about overlapping in-progress work without blocking claims or authorizing writes.
+
+Trusted user-facing services can call `retireTaskByUser` to delete an unfinished task belonging to a stopped member. The task transaction checks the live root, inspected revision, unchanged original owner and absence of a resident owner Agent before appending. An ownership change reports `TEAM_TASK_OWNER_CHANGED`; a resident owner reports `TEAM_TASK_OWNER_ACTIVE`. Completed and deleted tasks cannot be retired. Any non-deleted task that references the target as a prerequisite prevents deletion, including a completed consumer; the target's own unfinished prerequisites do not prevent deletion. Retirement preserves the task's description, owner and history, adds no model tool, and sends no message to resume a member. The [workflow service](../team-workspace/README.md#company-workflows) applies the workflow and user-decision requirements before using this operation.
 
 ### Durability model
 

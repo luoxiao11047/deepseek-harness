@@ -219,6 +219,57 @@ describe('restrict()', () => {
     // The scope's own registration stays exempt from its own denial.
     expect(ctx.tools.getAll(key).map(t => t.name)).toEqual(['kept', 'local'])
   })
+
+  it.each([{}, { allowPendingNames: false }])('keeps unknown allow names strict with options %j', async (options) => {
+    const ctx = await mount()
+    const { scope } = await mintAgentScope(ctx, 'strict')
+
+    expect(() => scope.ctx.tools.restrict({ allow: ['later'] }, options))
+      .toThrow(/unknown inherited tool "later"/)
+  })
+
+  it('retains exact pending allow names across registration, removal, and reinstallation', async () => {
+    const ctx = await mount()
+    const { scope, key } = await mintAgentScope(ctx, 'pending')
+    ctx.tools.register(tool('blocked'))
+    const filter = { allow: ['later'] }
+    const lift = scope.ctx.tools.restrict(filter, { allowPendingNames: true })
+    filter.allow.push('blocked')
+    scope.ctx.tools.register(tool('local'))
+
+    expect(ctx.tools.getAll(key).map(t => t.name)).toEqual(['local'])
+    expect((await ctx.systemPrompt.assemble({ scope: key })).tools.map(t => t.name)).toEqual(['local'])
+    expect(await run(ctx, 'blocked', key)).toBe('Error: unknown tool "blocked"')
+    expect(await run(ctx, 'later', key)).toBe('Error: unknown tool "later"')
+    expect(await run(ctx, 'local', key)).toBe('ran:local')
+
+    const remove = ctx.tools.register(tool('later', 'first installation'))
+    ctx.tools.register(tool('later_extra'))
+    expect(ctx.tools.getAll(key).map(t => t.name)).toEqual(['later', 'local'])
+    expect(await run(ctx, 'later', key)).toBe('first installation')
+    expect(await run(ctx, 'later_extra', key)).toBe('Error: unknown tool "later_extra"')
+
+    remove()
+    expect(ctx.tools.getAll(key).map(t => t.name)).toEqual(['local'])
+    expect(await run(ctx, 'later', key)).toBe('Error: unknown tool "later"')
+    ctx.tools.register(tool('later', 'second installation'))
+    expect(await run(ctx, 'later', key)).toBe('second installation')
+    expect((await ctx.systemPrompt.assemble({ scope: key })).tools.map(t => t.name)).toEqual(['later', 'local'])
+
+    lift()
+    expect(ctx.tools.getAll(key).map(t => t.name).sort()).toEqual(['blocked', 'later', 'later_extra', 'local'])
+  })
+
+  it('preserves scope, nonempty-filter, and reserved-name checks when pending names are allowed', async () => {
+    const ctx = await mount()
+    const { scope } = await mintAgentScope(ctx, 'pending')
+    const options = { allowPendingNames: true }
+
+    expect(() => ctx.tools.restrict({ allow: ['later'] }, options)).toThrow(/requires a scoped context/)
+    expect(() => scope.ctx.tools.restrict({}, options)).toThrow(/no-op/)
+    expect(() => scope.ctx.tools.restrict({ allow: ['run_code'] }, options)).toThrow(/reserved PTC program entry/)
+    expect(() => scope.ctx.tools.restrict({ deny: ['run_code'] }, options)).toThrow(/reserved PTC program entry/)
+  })
 })
 
 describe('restrict() over an inherited scope layer', () => {

@@ -76,7 +76,7 @@ const verifyWebSocket = async (url: URL, cookie: string, publicUrl: URL): Promis
 
 /** Exercise the public route with either the configured password or a temporary local session. */
 const run = async (): Promise<void> => {
-  const publicUrl = new URL(process.env.DSH_WEB_PUBLIC_URL ?? 'https://shukei.cn/dsh/')
+  const publicUrl = new URL(process.env.DSH_WEB_PUBLIC_URL ?? 'https://example.com/dsh/')
   if (process.argv.includes('--healthcheck')) {
     const address = await lookup(hostname(), { family: 4 })
     const response = await requestPage(new URL(`http://${address.address}:3080/`), {
@@ -96,6 +96,9 @@ const run = async (): Promise<void> => {
   assert.equal(root.status, 401, 'Anonymous homepage status')
   assert.equal(root.headers.get('referrer-policy'), 'same-origin', 'Native form preserves its same-origin Origin header')
   const form = await root.text()
+  if (/<form\b[^>]*\baction=["']\.\/setup["']/u.test(form)) {
+    throw new Error('Administrator initialization is incomplete; set the admin password in the browser, then retry deployment verification')
+  }
   assert.match(form, /name=["']username["']/u, 'Account input')
   assert.match(form, /type=["']password["']/u, 'Password input')
   assert.match(form, /autocomplete=["']current-password["']/u, 'Password manager support')

@@ -501,6 +501,7 @@
       config:
         coordinatorTools:
           - send_message
+          - skill
           - list_agents
           - wait_agent
           - team_task_list

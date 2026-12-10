@@ -261,16 +261,20 @@ export class ToolsService extends Service implements ToolRegistry {
 
   /**
    * Restrict inherited tools for the calling scope. Restrictions intersect;
-   * the scope's own registrations and inclusions stay visible. `allow` names
-   * must be ones an inherited registration or inclusion can offer; an
+   * the scope's own registrations and inclusions stay visible. By default,
+   * `allow` names must be ones an inherited registration or inclusion can offer; an
    * inclusion contributes its unscoped entries, so a tool a provider adds to
-   * Agents later can be allowed in advance. `deny` accepts any name, so a
-   * scope can deny a tool before anything offers it.
+   * Agents later can be allowed in advance. With `allowPendingNames: true`,
+   * `allow` also retains exact names nothing offers yet; unlisted inherited
+   * tools remain hidden when providers add tools. `deny` accepts any name,
+   * so a scope can deny a tool before anything offers it.
    * @param filter - inherited-tool mask: `allow` (keep only) and/or `deny` (remove).
+   * @param options - set `allowPendingNames` to true to accept names nothing offers yet; defaults to false.
    * @returns the exact disposer that lifts this restriction.
-   * @throws Error when the context is unscoped, the filter is empty, a name is `run_code`, or an `allow` name is not inherited.
+   * @throws Error when the context is unscoped, the filter is empty, a name is `run_code`,
+   * or an `allow` name is not inherited and pending names are not enabled.
    */
-  restrict(filter: ToolRestriction): () => void {
+  restrict(filter: ToolRestriction, options?: { allowPendingNames?: boolean }): () => void {
     const scope = scopeOf(this.ctx)
     if (scope === undefined) {
       throw new Error('tools.restrict() requires a scoped context (agent.ctx): a context-global restriction would mask every agent — deny the tool for the intended agent instead')
@@ -289,7 +293,7 @@ export class ToolsService extends Service implements ToolRegistry {
     }
     const known = this.names(scope).restrictable
     const unknown = (allow ?? []).filter(name => !known.has(name))
-    if (unknown.length > 0) {
+    if (unknown.length > 0 && options?.allowPendingNames !== true) {
       throw new Error(`tools.restrict() names unknown inherited tool${unknown.length > 1 ? 's' : ''} ${unknown.map(n => `"${n}"`).join(', ')}; known inherited tools: ${[...known].sort().join(', ') || '(none)'}`)
     }
     return this.layers.effect(this.ctx, layer => layer.restrictions.append(compiled), { label: 'tools.restrict()' })

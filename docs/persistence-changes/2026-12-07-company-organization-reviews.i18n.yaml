@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-07-company-organization-reviews.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-07-company-organization-reviews.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-07-company-organization-reviews:
+  en: 9d7e84ade7ded1b9
+  zh: b239313a47ea8d04
+/2026-12-07-company-organization-reviews/summary:
+  en: 75e9f4a19e19b3e0
+  zh: e09e31d9975e338d
+/2026-12-07-company-organization-reviews/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-07-company-organization-reviews/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-07-company-organization-reviews/compatibility:
+  en: 33d8bb6f0aa2640f
+  zh: 516f635060f7f940
+/2026-12-07-company-organization-reviews/verification:
+  en: 6fc6cbcae691d76d
+  zh: 886213a5261b5685
+/2026-12-07-company-organization-reviews/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

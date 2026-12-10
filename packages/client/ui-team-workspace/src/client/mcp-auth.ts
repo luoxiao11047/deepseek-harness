@@ -1,11 +1,20 @@
 /** Keep entered MCP keys outside the persisted roster draft. */
-import { parseStringMap } from '@deepseek-ai/dsh-team-workspace/capabilities'
+import { parseStringMap, type MemberMcp } from '@deepseek-ai/dsh-team-workspace/capabilities'
 
 /** A newly allocated credential reference and its write-only value. */
 export interface PendingMcpKey {
   reference: string
   value: string
 }
+
+/**
+ * Read the strings the selected transport expands when connecting to this service.
+ * @param server - configured server with validated JSON header and environment fields.
+ * @returns the active transport’s templatable values.
+ */
+export const mcpTemplateValues = (server: MemberMcp): string[] => server.transport === 'stdio'
+  ? [server.command, ...server.args, server.cwd, ...Object.values(parseStringMap(server.env))]
+  : [server.url, ...Object.values(parseStringMap(server.headers))]
 
 /**
  * Check whether a saved server already has HTTP authorization.

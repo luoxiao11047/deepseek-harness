@@ -89,10 +89,15 @@
 | `event:web/deepseek-search-llm-request` | event | `0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52` | [`{ type: "web/deepseek-search-llm-request" }`](#persistence-type-sha256-0c556c9b9f2a96238a6b9bbb99e748206cbff2ed6203041c9571f04ae5802f52) |
 | `event:working-directory/change` | event | `124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3` | [`{ type: "working-directory/change" }`](#persistence-type-sha256-124aa62078ca3311353b39cc3bf6c75da281338be6bbf672f8b361d828cddca3) |
 | `event:workspace-root/change` | event | `0eaf45700718a7f5e36eca4a48a4921912005b28785bb41e57121bffccfe18b4` | [`{ type: "workspace-root/change" }`](#persistence-type-sha256-0eaf45700718a7f5e36eca4a48a4921912005b28785bb41e57121bffccfe18b4) |
-| `event:workspace-team/assignment` | event | `bd90626f3c5f1affbc3508f27869cd57870ddf00d1025e5c57e345fa79d3a400` | [`{ type: "workspace-team/assignment" }`](#persistence-type-sha256-bd90626f3c5f1affbc3508f27869cd57870ddf00d1025e5c57e345fa79d3a400) |
+| `event:workspace-team/assignment` | event | `39af759f12518f8d2783680b883f27e166289a55ad48962140daef9edcad1410` | [`{ type: "workspace-team/assignment" }`](#persistence-type-sha256-39af759f12518f8d2783680b883f27e166289a55ad48962140daef9edcad1410) |
 | `event:workspace-team/capabilities` | event | `e26d4d1161deed50660a135188527d7494956124da9379471a9369e21bf398f5` | [`{ type: "workspace-team/capabilities" }`](#persistence-type-sha256-e26d4d1161deed50660a135188527d7494956124da9379471a9369e21bf398f5) |
 | `event:workspace-team/configure` | event | `f0f28e3ef3f9b36522c7058620a530e5e1d4703c9a3b8375b4305c2528dd67b6` | [`{ type: "workspace-team/configure" }`](#persistence-type-sha256-f0f28e3ef3f9b36522c7058620a530e5e1d4703c9a3b8375b4305c2528dd67b6) |
+| `event:workspace-team/deliverable-review` | event | `e448d78f6ac75296e52315394b346884b01d19eaf04e7b0c535cc9c97ea2385a` | [`{ type: "workspace-team/deliverable-review" }`](#persistence-type-sha256-e448d78f6ac75296e52315394b346884b01d19eaf04e7b0c535cc9c97ea2385a) |
 | `event:workspace-team/delivery-workflow` | event | `085de1830961da172d78b1ebaa7d105a0bd1cbdd0a1ecec3313d7db5039ce294` | [`{ type: "workspace-team/delivery-workflow" }`](#persistence-type-sha256-085de1830961da172d78b1ebaa7d105a0bd1cbdd0a1ecec3313d7db5039ce294) |
+| `event:workspace-team/management` | event | `f1482879732204134a489c8719e313b2630ab95f4e86b5b672eeda26996ca885` | [`{ type: "workspace-team/management" }`](#persistence-type-sha256-f1482879732204134a489c8719e313b2630ab95f4e86b5b672eeda26996ca885) |
+| `event:workspace-team/organization` | event | `d50c4fd97f2d9f44f0c90e87a236ce9e57989697ace7e1c891fd2ab1cb53a9f3` | [`{ type: "workspace-team/organization" }`](#persistence-type-sha256-d50c4fd97f2d9f44f0c90e87a236ce9e57989697ace7e1c891fd2ab1cb53a9f3) |
+| `event:workspace-team/process` | event | `5a4f4db4c300e7811718445dc5bacab9ada52d6dd5467f77e3fa5c9947be273f` | [`{ type: "workspace-team/process" }`](#persistence-type-sha256-5a4f4db4c300e7811718445dc5bacab9ada52d6dd5467f77e3fa5c9947be273f) |
+| `event:workspace-team/process-prepared` | event | `a0d0242db4e17b5d323bf55175e74537651b695d7305247677a9173cc1810170` | [`{ type: "workspace-team/process-prepared" }`](#persistence-type-sha256-a0d0242db4e17b5d323bf55175e74537651b695d7305247677a9173cc1810170) |
 | `event:workspace-team/review` | event | `fe7fec8c7972060030826309a5bbb741a71d192c53a5d524b8fd0af382ecab37` | [`{ type: "workspace-team/review" }`](#persistence-type-sha256-fe7fec8c7972060030826309a5bbb741a71d192c53a5d524b8fd0af382ecab37) |
 | `event:workspace/changes` | event | `e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72` | [`{ type: "workspace/changes" }`](#persistence-type-sha256-e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72) |
 
@@ -1047,7 +1052,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 类型：[TeamId](subsystems/agent-team.zh.md) · [TeamMemberSnapshot](subsystems/agent-team.zh.md)
 
-来源：[`packages/team/agent-team/src/types.ts:179`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:187`](../packages/team/agent-team/src/types.ts)
 
 <a id="teammessagedelivered--log-only"></a>
 
@@ -1065,7 +1070,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 类型：[TeamId](subsystems/agent-team.zh.md) · [TeamMessageId](subsystems/agent-team.zh.md)
 
-来源：[`packages/team/agent-team/src/types.ts:185`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:193`](../packages/team/agent-team/src/types.ts)
 
 <a id="teammessagequeued--log-only"></a>
 
@@ -1078,7 +1083,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 类型：[TeamId](subsystems/agent-team.zh.md) · [TeamMessageSnapshot](subsystems/agent-team.zh.md)
 
-来源：[`packages/team/agent-team/src/types.ts:183`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:191`](../packages/team/agent-team/src/types.ts)
 
 <a id="teammode--log-only"></a>
 
@@ -1089,7 +1094,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'team/mode': { enabled: boolean }
 ```
 
-来源：[`packages/team/agent-team/src/types.ts:177`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:185`](../packages/team/agent-team/src/types.ts)
 
 <a id="teamtask--log-only"></a>
 
@@ -1102,7 +1107,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 类型：[TeamId](subsystems/agent-team.zh.md) · [TeamTaskSnapshot](subsystems/agent-team.zh.md)
 
-来源：[`packages/team/agent-team/src/types.ts:181`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:189`](../packages/team/agent-team/src/types.ts)
 
 ### `todo/*`
 
@@ -1427,7 +1432,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'workspace-team/assignment': TeamAssignment
 ```
 
-来源：[`packages/team/team-workspace/src/types.ts:171`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:393`](../packages/team/team-workspace/src/types.ts)
 
 <a id="workspace-teamcapabilities--log-only"></a>
 
@@ -1438,7 +1443,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'workspace-team/capabilities': { memberId: TeamMemberId; capabilities: MemberCapabilities; sessionId?: SessionId }
 ```
 
-来源：[`packages/team/team-workspace/src/types.ts:165`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:377`](../packages/team/team-workspace/src/types.ts)
 
 <a id="workspace-teamconfigure--log-only"></a>
 
@@ -1449,7 +1454,18 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'workspace-team/configure': { enabled: boolean; members: TeamMemberConfig[] }
 ```
 
-来源：[`packages/team/team-workspace/src/types.ts:167`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:379`](../packages/team/team-workspace/src/types.ts)
+
+<a id="workspace-teamdeliverable-review--log-only"></a>
+
+#### `workspace-team/deliverable-review` — log-only
+
+```ts persistence-catalog
+/** Required scoped deliverable proposal or its exact human decision. */
+'workspace-team/deliverable-review': TeamDeliverableReview
+```
+
+来源：[`packages/team/team-workspace/src/types.ts:391`](../packages/team/team-workspace/src/types.ts)
 
 <a id="workspace-teamdelivery-workflow--log-only"></a>
 
@@ -1460,7 +1476,51 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'workspace-team/delivery-workflow': { version: 1 }
 ```
 
-来源：[`packages/team/team-workspace/src/types.ts:163`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:375`](../packages/team/team-workspace/src/types.ts)
+
+<a id="workspace-teammanagement--log-only"></a>
+
+#### `workspace-team/management` — log-only
+
+```ts persistence-catalog
+/** Full accepted company organization for this root Session. */
+'workspace-team/management': TeamProfileSettings
+```
+
+来源：[`packages/team/team-workspace/src/types.ts:381`](../packages/team/team-workspace/src/types.ts)
+
+<a id="workspace-teamorganization--log-only"></a>
+
+#### `workspace-team/organization` — log-only
+
+```ts persistence-catalog
+/** Accepted company directory before management settings were introduced. */
+'workspace-team/organization': { enabled: boolean; members: TeamEmployeeConfig[]; departments: TeamDepartmentConfig[] }
+```
+
+来源：[`packages/team/team-workspace/src/types.ts:387`](../packages/team/team-workspace/src/types.ts)
+
+<a id="workspace-teamprocess--log-only"></a>
+
+#### `workspace-team/process` — log-only
+
+```ts persistence-catalog
+/** Exact process version, approval and activity progress for this root. */
+'workspace-team/process': TeamWorkflowInstance
+```
+
+来源：[`packages/team/team-workspace/src/types.ts:383`](../packages/team/team-workspace/src/types.ts)
+
+<a id="workspace-teamprocess-prepared--log-only"></a>
+
+#### `workspace-team/process-prepared` — log-only
+
+```ts persistence-catalog
+/** Required, private decision checkpoint written before its visible process transition. */
+'workspace-team/process-prepared': TeamWorkflowPreparation
+```
+
+来源：[`packages/team/team-workspace/src/types.ts:385`](../packages/team/team-workspace/src/types.ts)
 
 <a id="workspace-teamreview--log-only"></a>
 
@@ -1471,7 +1531,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'workspace-team/review': TeamReview
 ```
 
-来源：[`packages/team/team-workspace/src/types.ts:169`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:389`](../packages/team/team-workspace/src/types.ts)
 
 ## 已解析的持久化类型
 
@@ -1532,6 +1592,14 @@ SHA-256: `c8e6f48878cc2a2f0dc59682280d81f407943fb503f32c64bf9ff3d9393c3eff`
 SHA-256: `5b232a9b9bfcc0fc6794dab7865bcf203a65785c5de5aa647a51228bff628413`
 
 `"after"`
+
+<a id="persistence-type-sha256-33d73b60d1d1bfc788176037ad7685b4de38b09495592088f1356d2273c7a3a3"></a>
+
+### `"agent"`
+
+SHA-256: `33d73b60d1d1bfc788176037ad7685b4de38b09495592088f1356d2273c7a3a3`
+
+`"agent"`
 
 <a id="persistence-type-sha256-fbd2c74b346a1595b376139c587fadd23e4a21acc9c0abce342975b6cfc60986"></a>
 
@@ -1596,6 +1664,14 @@ SHA-256: `85d6d96ff884297410ec0026bdacba835f10e56cbcc5a3b9d670739f4aa0494b`
 SHA-256: `e438a9d4fb883b3e4a8d9fc8913aa1550ed50eb384bfbf943100a5605b537498`
 
 `"append"`
+
+<a id="persistence-type-sha256-c914163c995adf6f4ba3e6d488fa0a2869931475e951d068c2c62a45f231ba32"></a>
+
+### `"approval"`
+
+SHA-256: `c914163c995adf6f4ba3e6d488fa0a2869931475e951d068c2c62a45f231ba32`
+
+`"approval"`
 
 <a id="persistence-type-sha256-cd186c309e2bef305705e1d324139240f5e681f4f6a957d6a25b0225f65560df"></a>
 
@@ -2021,6 +2097,14 @@ SHA-256: `ad22a5ca5bbaab2e1440779cd3648e85ddfc6f73b5207394eda699555cf31430`
 
 `"edit"`
 
+<a id="persistence-type-sha256-28add520c16ef9737be7062494e5d4bcdc217e4bc7bb1389be64ea559dfa6ef5"></a>
+
+### `"end"`
+
+SHA-256: `28add520c16ef9737be7062494e5d4bcdc217e4bc7bb1389be64ea559dfa6ef5`
+
+`"end"`
+
 <a id="persistence-type-sha256-a2be0f0cb59f0d4a06557d45847d1938aced238baa77a6da416e590b8b958553"></a>
 
 ### `"error"`
@@ -2036,6 +2120,14 @@ SHA-256: `a2be0f0cb59f0d4a06557d45847d1938aced238baa77a6da416e590b8b958553`
 SHA-256: `e42b0f40b5d0b628c6e1c44a8fb9eda0780037a81959e1b93d2dfb47b46b0e87`
 
 `"every"`
+
+<a id="persistence-type-sha256-5e0d600d417f50fd411fc73bfa27477eefbe8fc6ded336655599408400812cdd"></a>
+
+### `"exclusive"`
+
+SHA-256: `5e0d600d417f50fd411fc73bfa27477eefbe8fc6ded336655599408400812cdd`
+
+`"exclusive"`
 
 <a id="persistence-type-sha256-1243bd4f09ad34eeafae4e3e85d74021be3cee9cc00c185fb110193dbf61bd7b"></a>
 
@@ -2459,6 +2551,22 @@ SHA-256: `95a3ffccbf3c8afcf9a2f3b355f724da8e07e98dc47ee741166dde7f9ea058bd`
 
 `"owner"`
 
+<a id="persistence-type-sha256-687e944c674fa99dc3afb92659848d066da06ece9db7b2c2a0770611b288a5e6"></a>
+
+### `"parallelJoin"`
+
+SHA-256: `687e944c674fa99dc3afb92659848d066da06ece9db7b2c2a0770611b288a5e6`
+
+`"parallelJoin"`
+
+<a id="persistence-type-sha256-886b2f441a98933da0c3b5f1777286b147fe976ed03768e9214ce4198b9922b8"></a>
+
+### `"parallelSplit"`
+
+SHA-256: `886b2f441a98933da0c3b5f1777286b147fe976ed03768e9214ce4198b9922b8`
+
+`"parallelSplit"`
+
 <a id="persistence-type-sha256-e6411b09c1d982f789bf741ca74e2bea69df56029847f86a6148e722039ee732"></a>
 
 ### `"parent"`
@@ -2594,6 +2702,14 @@ SHA-256: `c6bd6f9fb6c3a21433f1b25dfbc8ad0830148e15ff903a6111c1646bd4590780`
 SHA-256: `3fad47e4a5c58e760356995edd0b6db73be6ff6338b10ac963c71389700766de`
 
 `"project-architecture"`
+
+<a id="persistence-type-sha256-2d2e6cc1e4c544c2a4cb8215f80730da76ca530c48712939e459c22de930d64d"></a>
+
+### `"proposed"`
+
+SHA-256: `2d2e6cc1e4c544c2a4cb8215f80730da76ca530c48712939e459c22de930d64d`
+
+`"proposed"`
 
 <a id="persistence-type-sha256-60cd1796d54d10844a9c1b29058716301f04068e4fccd6d5136a9b0df4f619bc"></a>
 
@@ -2787,6 +2903,22 @@ SHA-256: `63ba8895cc09e4693cf0819fdcd18c084bef195febda5b6a23af279b3852be36`
 
 `"retry"`
 
+<a id="persistence-type-sha256-0ed9059cbde5b197e9a606c104f9ed477b53af3eb901f3215ab62b06113a0650"></a>
+
+### `"returned"`
+
+SHA-256: `0ed9059cbde5b197e9a606c104f9ed477b53af3eb901f3215ab62b06113a0650`
+
+`"returned"`
+
+<a id="persistence-type-sha256-c6e4fa548c431804f6adebfaed3e343205c813699d2a191f990a7b1133e8c5ba"></a>
+
+### `"running"`
+
+SHA-256: `c6e4fa548c431804f6adebfaed3e343205c813699d2a191f990a7b1133e8c5ba`
+
+`"running"`
+
 <a id="persistence-type-sha256-24b10f7cdae64928f89c49afc2eca0af9eb4a2f135e16f3416e6b8461fef1748"></a>
 
 ### `"runtime-context"`
@@ -2939,6 +3071,14 @@ SHA-256: `1922cd79a70806c17758185a6ef0458bc1fb3900363906733421c16414da2509`
 
 `"skill-invocation"`
 
+<a id="persistence-type-sha256-f2511d79be05bc19fa8c960ef480056a2bbc8b7cf4911dca388173d51ea0d63f"></a>
+
+### `"skipped"`
+
+SHA-256: `f2511d79be05bc19fa8c960ef480056a2bbc8b7cf4911dca388173d51ea0d63f`
+
+`"skipped"`
+
 <a id="persistence-type-sha256-6f9e00383836275e46c0a9915767f9bb561be5fc30aae490174908a93e99a912"></a>
 
 ### `"snapshot"`
@@ -2946,6 +3086,14 @@ SHA-256: `1922cd79a70806c17758185a6ef0458bc1fb3900363906733421c16414da2509`
 SHA-256: `6f9e00383836275e46c0a9915767f9bb561be5fc30aae490174908a93e99a912`
 
 `"snapshot"`
+
+<a id="persistence-type-sha256-6022451d897c7050f60b564f801210136c9fa4d320a03b6d520d1cf8b3876e41"></a>
+
+### `"start"`
+
+SHA-256: `6022451d897c7050f60b564f801210136c9fa4d320a03b6d520d1cf8b3876e41`
+
+`"start"`
 
 <a id="persistence-type-sha256-2c0045232776cf32ff6b3e41ab9b0a3525b05938d65727e41f5cadcf733746bc"></a>
 
@@ -3419,6 +3567,14 @@ SHA-256: `de25352d2dc4196309bd84b5bac6319f6d5c898ea0e82bb5ae66c5738d0d426f`
 
 `"user/message"`
 
+<a id="persistence-type-sha256-b23e6c0fb10b6368e00566884fe8547fccc8e74fd826be1da3e9706b448c28a1"></a>
+
+### `"waiting"`
+
+SHA-256: `b23e6c0fb10b6368e00566884fe8547fccc8e74fd826be1da3e9706b448c28a1`
+
+`"waiting"`
+
 <a id="persistence-type-sha256-6f611bed14b2106542480c4a230b4a83baf76dc0d8ac0cd13319a7cb8dae7675"></a>
 
 ### `"web/deepseek-search-llm-request"`
@@ -3499,6 +3655,14 @@ SHA-256: `b20de16a43ca59d015f2718d9d78aaeb5c0156fc02cdeb4250f9580580935279`
 
 `"workspace-team/configure"`
 
+<a id="persistence-type-sha256-960e7aaf51ba50ebb97c7b6b8498506355987408398c01ea5de4fbcf735d38d3"></a>
+
+### `"workspace-team/deliverable-review"`
+
+SHA-256: `960e7aaf51ba50ebb97c7b6b8498506355987408398c01ea5de4fbcf735d38d3`
+
+`"workspace-team/deliverable-review"`
+
 <a id="persistence-type-sha256-57bda13371c12844142060ee3d1d959654357c7a9e268e993aa089919e67d3ba"></a>
 
 ### `"workspace-team/delivery-workflow"`
@@ -3506,6 +3670,38 @@ SHA-256: `b20de16a43ca59d015f2718d9d78aaeb5c0156fc02cdeb4250f9580580935279`
 SHA-256: `57bda13371c12844142060ee3d1d959654357c7a9e268e993aa089919e67d3ba`
 
 `"workspace-team/delivery-workflow"`
+
+<a id="persistence-type-sha256-ea89868775fd6852d080dcec73f9d4d75a19d203b95495202a647542dfa61911"></a>
+
+### `"workspace-team/management"`
+
+SHA-256: `ea89868775fd6852d080dcec73f9d4d75a19d203b95495202a647542dfa61911`
+
+`"workspace-team/management"`
+
+<a id="persistence-type-sha256-e5510fb63e3edea565043baf7afc7cdf34c2926338c723e9290e11eb0baae46d"></a>
+
+### `"workspace-team/organization"`
+
+SHA-256: `e5510fb63e3edea565043baf7afc7cdf34c2926338c723e9290e11eb0baae46d`
+
+`"workspace-team/organization"`
+
+<a id="persistence-type-sha256-82a3e424202cb8dce3705f4c72049a81cd835cf380ad466e8582683b5b25c6f5"></a>
+
+### `"workspace-team/process"`
+
+SHA-256: `82a3e424202cb8dce3705f4c72049a81cd835cf380ad466e8582683b5b25c6f5`
+
+`"workspace-team/process"`
+
+<a id="persistence-type-sha256-3ee09fe4a68d99573b360c88e590b10a53f01712b50aa54e52724ce97a8146e3"></a>
+
+### `"workspace-team/process-prepared"`
+
+SHA-256: `3ee09fe4a68d99573b360c88e590b10a53f01712b50aa54e52724ce97a8146e3`
+
+`"workspace-team/process-prepared"`
 
 <a id="persistence-type-sha256-7858cb9b8226abc34313f1563e5982bde70bbb7a86da125064ef50dd1c30f6de"></a>
 
@@ -3945,7 +4141,7 @@ SHA-256: `f4d1ca92ebb725af46ad81db96f6d77867ebbc0470d6ce17f4c913b691b9af1d`
 
 仅表示归属的新增 kind：`action-cards`, `im`, `tmux-context`, `user-question-reply`, `working-directory`.
 
-<a id="persistence-type-sha256-7b50ffb0be103e3a517485da9a5ee1162d57ddaae1f7c93cf1afd6c83e0181e7"></a>
+<a id="persistence-type-sha256-19e1e292ca9acc762e01a83e1e56a4b210117f023efc443168cd67bac6d84cf6"></a>
 
 <a id="persistence-type-dispatchteamrequest"></a>
 
@@ -3953,21 +4149,24 @@ SHA-256: `f4d1ca92ebb725af46ad81db96f6d77867ebbc0470d6ce17f4c913b691b9af1d`
 
 ### `DispatchTeamRequest`
 
-SHA-256: `7b50ffb0be103e3a517485da9a5ee1162d57ddaae1f7c93cf1afd6c83e0181e7`
+SHA-256: `19e1e292ca9acc762e01a83e1e56a4b210117f023efc443168cd67bac6d84cf6`
 
-来源：[`packages/team/team-workspace/src/types.ts:103`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:303`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
 | `blockedBy` | 可选 | [`string[]`](#persistence-type-sha256-93c33d9687613293f8c95d46c4d922fe9ceae83b84c384beff5c3315abe005f2) |
 | `description` | 必需 | `string` |
+| `handoverFromTaskId` | 可选 | `string` |
 | `memberId` | 必需 | `string` |
+| `parentTaskId` | 可选 | `string` |
 | `phase` | 必需 | [`union (2 variants)`](#persistence-type-sha256-299f8b8b393fa48651a0be4e8389b0c28c5eecf55eac3f4bea1730995f2a9830) |
 | `planningStage` | 可选 | [`union (2 variants)`](#persistence-type-sha256-47eff3f279e53cc4de7a835de708adfdd9491b2e73e967e67f2757c8be4ac8c0) |
 | `requestId` | 必需 | `string` |
 | `reviewRevision` | 可选 | `number` |
 | `subject` | 必需 | `string` |
 | `workKind` | 可选 | [`union (2 variants)`](#persistence-type-sha256-093dde1d14ac26a85272ddc058cdb2c90db4526b1cb866e686bb4b5d6067523f) |
+| `workflow` | 可选 | [`{ attempt, instanceId, nodeId }`](#persistence-type-sha256-1b1d26174047d847a9ad84dfb5767d3888ca595dc48a0919172af4291b26e2e1) |
 | `writeScopes` | 可选 | [`string[]`](#persistence-type-sha256-93c33d9687613293f8c95d46c4d922fe9ceae83b84c384beff5c3315abe005f2) |
 
 <a id="persistence-type-sha256-90625afaa939378c513f7cdf498798ae825fc7566be7c04b3462c99b995fb9c8"></a>
@@ -5680,7 +5879,7 @@ SHA-256: `8decd4949d9ee4adccbe0b436abac75d5bf1a9bced2fd142866bdc5ff122833d`
 
 SHA-256: `00df68711d88e7dc4ad7db3724e298a6fd8065ebfef54dc94a127ca0b8503f85`
 
-来源：[`packages/team/team-workspace/src/types.ts:42`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:189`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5698,7 +5897,7 @@ SHA-256: `c8d6526fb6a173a4ddd2e941a01bb4b6afbe5b7d96310bfa45d5bce90e9895c7`
 
 [`TeamAcceptanceReport`](#persistence-type-sha256-00df68711d88e7dc4ad7db3724e298a6fd8065ebfef54dc94a127ca0b8503f85) 的数组。
 
-<a id="persistence-type-sha256-eb3d8a23f29131423fb4c0a1b9131b3eacc0e5a84f96bbbc34a05d34dbf79903"></a>
+<a id="persistence-type-sha256-a31c63748510eecd067432264e1250386386a2b781b264c935f40929452e958b"></a>
 
 <a id="persistence-type-packagesteamteam-workspacesrctypeststeamassignment"></a>
 
@@ -5706,19 +5905,147 @@ SHA-256: `c8d6526fb6a173a4ddd2e941a01bb4b6afbe5b7d96310bfa45d5bce90e9895c7`
 
 ### `TeamAssignment`
 
-SHA-256: `eb3d8a23f29131423fb4c0a1b9131b3eacc0e5a84f96bbbc34a05d34dbf79903`
+SHA-256: `a31c63748510eecd067432264e1250386386a2b781b264c935f40929452e958b`
 
-来源：[`packages/team/team-workspace/src/types.ts:148`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:352`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
+| `delegatedBy` | 可选 | `string` |
 | `deliveryRound` | 可选 | `number` |
 | `deliveryToken` | 可选 | `string` |
 | `error` | 可选 | `string` |
-| `request` | 必需 | [`DispatchTeamRequest`](#persistence-type-sha256-7b50ffb0be103e3a517485da9a5ee1162d57ddaae1f7c93cf1afd6c83e0181e7) |
+| `request` | 必需 | [`DispatchTeamRequest`](#persistence-type-sha256-19e1e292ca9acc762e01a83e1e56a4b210117f023efc443168cd67bac6d84cf6) |
 | `sessionId` | 必需 | `string` |
 | `status` | 必需 | [`union (6 variants)`](#persistence-type-sha256-39778ec129ab7faa08c91ce35bf301a6261e1892694b8dc174b14ce29e212e12) |
 | `taskId` | 可选 | `string` |
+
+<a id="persistence-type-sha256-78a3819a0fb508113d57f1d62e340212268300b9e20b176a4efa800a49205751"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamdeliverableartifact"></a>
+
+<a id="persistence-type-teamdeliverableartifact"></a>
+
+### `TeamDeliverableArtifact`
+
+SHA-256: `78a3819a0fb508113d57f1d62e340212268300b9e20b176a4efa800a49205751`
+
+来源：[`packages/team/team-workspace/src/types.ts:217`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `html` | 必需 | `string` |
+| `kind` | 必需 | `string` |
+| `memberId` | 必需 | `string` |
+| `title` | 必需 | `string` |
+
+<a id="persistence-type-sha256-4dbb81b2383ab785305dff7403837ac5e616c7f92b0f076035e3a9e990ea8d27"></a>
+
+### `TeamDeliverableArtifact[]`
+
+SHA-256: `4dbb81b2383ab785305dff7403837ac5e616c7f92b0f076035e3a9e990ea8d27`
+
+[`TeamDeliverableArtifact`](#persistence-type-sha256-78a3819a0fb508113d57f1d62e340212268300b9e20b176a4efa800a49205751) 的数组。
+
+<a id="persistence-type-sha256-36ca45bb76859279d9fe466fcf2fa7dc93dc045c975c52fbf2c9979affbf3d7e"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamdeliverablereview"></a>
+
+<a id="persistence-type-teamdeliverablereview"></a>
+
+### `TeamDeliverableReview`
+
+SHA-256: `36ca45bb76859279d9fe466fcf2fa7dc93dc045c975c52fbf2c9979affbf3d7e`
+
+来源：[`packages/team/team-workspace/src/types.ts:225`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `artifacts` | 可选 | [`TeamDeliverableArtifact[]`](#persistence-type-sha256-4dbb81b2383ab785305dff7403837ac5e616c7f92b0f076035e3a9e990ea8d27) |
+| `content` | 必需 | `string` |
+| `feedback` | 可选 | `string` |
+| `revision` | 必需 | `number` |
+| `scope` | 必需 | [`TeamReviewScope`](#persistence-type-sha256-612eafff4d9f4b5b0a9f7610716e7e2d1f4f3c6fdad6726893856622a3278ae4) |
+| `stage` | 可选 | `"architecture"` |
+| `status` | 必需 | [`union (3 variants)`](#persistence-type-sha256-30b291c1f152f023b1ba97323dfc03a011393157168e860577559e764d987d35) |
+
+<a id="persistence-type-sha256-c14df41a4edc85cf78c63be1d211f6e0fd72ef18b287e73a6af78b51ac3c90a8"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamdepartmentconfig"></a>
+
+<a id="persistence-type-teamdepartmentconfig"></a>
+
+### `TeamDepartmentConfig`
+
+SHA-256: `c14df41a4edc85cf78c63be1d211f6e0fd72ef18b287e73a6af78b51ac3c90a8`
+
+来源：[`packages/team/team-workspace/src/types.ts:29`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `id` | 必需 | `string` |
+| `leaderMemberId` | 可选 | `string` |
+| `name` | 必需 | `string` |
+| `responsibilities` | 必需 | `string` |
+
+<a id="persistence-type-sha256-022a3137bbd21350983879136f80c7b21b56e3d0bc545c5827104a39c324f599"></a>
+
+### `TeamDepartmentConfig[]`
+
+SHA-256: `022a3137bbd21350983879136f80c7b21b56e3d0bc545c5827104a39c324f599`
+
+[`TeamDepartmentConfig`](#persistence-type-sha256-c14df41a4edc85cf78c63be1d211f6e0fd72ef18b287e73a6af78b51ac3c90a8) 的数组。
+
+<a id="persistence-type-sha256-50e1015295ef71bcd4b412985cc0f05b1068de0e9f9004b0e966979a703d1f44"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamemployeeconfig"></a>
+
+<a id="persistence-type-teamemployeeconfig"></a>
+
+### `TeamEmployeeConfig`
+
+SHA-256: `50e1015295ef71bcd4b412985cc0f05b1068de0e9f9004b0e966979a703d1f44`
+
+来源：[`packages/team/team-workspace/src/types.ts:37`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `avatar` | 可选 | [`ImageAttachmentRef`](#persistence-type-sha256-b0b0eb1b16490f6bee135b2377e8f8c39227974c799ad7d49ff418af23ecbc35) |
+| `capabilities` | 可选 | [`MemberCapabilities`](#persistence-type-sha256-c4ec1de1d5e44c6928cd6f5af64ec0617e8145c4d50b5a7b18223f56d58e77f6) |
+| `departmentId` | 可选 | `string` |
+| `description` | 可选 | `string` |
+| `enabled` | 可选 | `boolean` |
+| `id` | 必需 | `string` |
+| `instructions` | 必需 | `string` |
+| `model` | 必需 | [`ModelSelection`](#persistence-type-sha256-78b3952df37042f10251daba7054e40e7a6cc8a89510ba6bba0c24df29e09058) |
+| `name` | 必需 | `string` |
+| `role` | 必需 | `string` |
+
+<a id="persistence-type-sha256-a4dc8de583d03ae4600268a4c950b4255c00ce4c9e71009bb4b7f812acabe754"></a>
+
+### `TeamEmployeeConfig[]`
+
+SHA-256: `a4dc8de583d03ae4600268a4c950b4255c00ce4c9e71009bb4b7f812acabe754`
+
+[`TeamEmployeeConfig`](#persistence-type-sha256-50e1015295ef71bcd4b412985cc0f05b1068de0e9f9004b0e966979a703d1f44) 的数组。
+
+<a id="persistence-type-sha256-e85676bd675daad172d3dc655d2e368444113767225c8b02f18ec1d046691f37"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeammanagerconfig"></a>
+
+<a id="persistence-type-teammanagerconfig"></a>
+
+### `TeamManagerConfig`
+
+SHA-256: `e85676bd675daad172d3dc655d2e368444113767225c8b02f18ec1d046691f37`
+
+来源：[`packages/team/team-workspace/src/types.ts:43`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `avatar` | 可选 | [`ImageAttachmentRef`](#persistence-type-sha256-b0b0eb1b16490f6bee135b2377e8f8c39227974c799ad7d49ff418af23ecbc35) |
+| `instructions` | 可选 | `string` |
+| `name` | 可选 | `string` |
 
 <a id="persistence-type-sha256-f4993d1cb8007e234e8a411fc346d86582ee6bbd2d14a45bcd7ae81a902e212c"></a>
 
@@ -5730,7 +6057,7 @@ SHA-256: `eb3d8a23f29131423fb4c0a1b9131b3eacc0e5a84f96bbbc34a05d34dbf79903`
 
 SHA-256: `f4993d1cb8007e234e8a411fc346d86582ee6bbd2d14a45bcd7ae81a902e212c`
 
-来源：[`packages/team/team-workspace/src/types.ts:12`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:13`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5831,6 +6158,26 @@ SHA-256: `2152caf1a71e588e4df2358a806dea24936c1c47131134f01a12939d12cdc0c0`
 | `senderName` | 必需 | `string` |
 | `teamId` | 必需 | `string` |
 
+<a id="persistence-type-sha256-4d788d1e7942a0dec712e44ed21709fd63beeb0ec24736b02a8d8bfef1e47aaa"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamprofilesettings"></a>
+
+<a id="persistence-type-teamprofilesettings"></a>
+
+### `TeamProfileSettings`
+
+SHA-256: `4d788d1e7942a0dec712e44ed21709fd63beeb0ec24736b02a8d8bfef1e47aaa`
+
+来源：[`packages/team/team-workspace/src/types.ts:141`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `departments` | 可选 | [`TeamDepartmentConfig[]`](#persistence-type-sha256-022a3137bbd21350983879136f80c7b21b56e3d0bc545c5827104a39c324f599) |
+| `enabled` | 必需 | `boolean` |
+| `manager` | 可选 | [`TeamManagerConfig`](#persistence-type-sha256-e85676bd675daad172d3dc655d2e368444113767225c8b02f18ec1d046691f37) |
+| `members` | 必需 | [`TeamEmployeeConfig[]`](#persistence-type-sha256-a4dc8de583d03ae4600268a4c950b4255c00ce4c9e71009bb4b7f812acabe754) |
+| `templates` | 可选 | [`TeamWorkflowTemplate[]`](#persistence-type-sha256-2f5e1c2220f6f92e902493b69a1f3046279fe5e00690869d1bd9e0b90fceedeb) |
+
 <a id="persistence-type-sha256-3a0eadfe58aaee5b844912588fe8888eba9bce613e739d55325f634e04a9f8b9"></a>
 
 <a id="persistence-type-packagesteamteam-workspacesrctypeststeamreview"></a>
@@ -5841,7 +6188,7 @@ SHA-256: `2152caf1a71e588e4df2358a806dea24936c1c47131134f01a12939d12cdc0c0`
 
 SHA-256: `3a0eadfe58aaee5b844912588fe8888eba9bce613e739d55325f634e04a9f8b9`
 
-来源：[`packages/team/team-workspace/src/types.ts:51`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:198`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5865,7 +6212,7 @@ SHA-256: `3a0eadfe58aaee5b844912588fe8888eba9bce613e739d55325f634e04a9f8b9`
 
 SHA-256: `fb502c1f1ee056a6d608a84baf6a650a5403308676ff6b034c4aebaa3d62de7e`
 
-来源：[`packages/team/team-workspace/src/types.ts:34`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:181`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5881,6 +6228,23 @@ SHA-256: `fb502c1f1ee056a6d608a84baf6a650a5403308676ff6b034c4aebaa3d62de7e`
 SHA-256: `201aa669e46d21727b37d9598b171336d5258b278f42a475b27c0eb07d39b528`
 
 [`TeamReviewArtifact`](#persistence-type-sha256-fb502c1f1ee056a6d608a84baf6a650a5403308676ff6b034c4aebaa3d62de7e) 的数组。
+
+<a id="persistence-type-sha256-612eafff4d9f4b5b0a9f7610716e7e2d1f4f3c6fdad6726893856622a3278ae4"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamreviewscope"></a>
+
+<a id="persistence-type-teamreviewscope"></a>
+
+### `TeamReviewScope`
+
+SHA-256: `612eafff4d9f4b5b0a9f7610716e7e2d1f4f3c6fdad6726893856622a3278ae4`
+
+来源：[`packages/team/team-workspace/src/types.ts:211`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `label` | 必需 | `string` |
+| `reason` | 必需 | `string` |
 
 <a id="persistence-type-sha256-4018a00144474b6c60dc1aa6e5c1f03611c66bd739833779a7d20a511df6d082"></a>
 
@@ -5924,6 +6288,152 @@ SHA-256: `b2d2a01e51341a3bfec809198952c8c830a7899f4cb6ecd3c1dc0b5d9a2af943`
 - `"deleted"`
 - `"in_progress"`
 - `"pending"`
+
+<a id="persistence-type-sha256-150749ed8a8293cfb5bc3511d228ca9e0f3695e1e7c1ac5a5d0af35956ed1e6c"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamworkflowgraph"></a>
+
+<a id="persistence-type-teamworkflowgraph"></a>
+
+### `TeamWorkflowGraph`
+
+SHA-256: `150749ed8a8293cfb5bc3511d228ca9e0f3695e1e7c1ac5a5d0af35956ed1e6c`
+
+来源：[`packages/team/team-workspace/src/types.ts:72`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `edges` | 必需 | [`{ condition?, from, id, to }[]`](#persistence-type-sha256-988f439da86bf30761f806c1011ce554ad0248d3bb806c0ac51ff9380dadd864) |
+| `nodes` | 必需 | [`TeamWorkflowNode[]`](#persistence-type-sha256-f8cef87c39e6da07266a6ab6ea313e5c167eeecd43e41571bb7c09fb6573cfe4) |
+
+<a id="persistence-type-sha256-944278a43505bf64b97eca80a61b84d7995e3431b646f7ecb865219935b395cc"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamworkflowinstance"></a>
+
+<a id="persistence-type-teamworkflowinstance"></a>
+
+### `TeamWorkflowInstance`
+
+SHA-256: `944278a43505bf64b97eca80a61b84d7995e3431b646f7ecb865219935b395cc`
+
+来源：[`packages/team/team-workspace/src/types.ts:93`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `attempt` | 必需 | `number` |
+| `data` | 必需 | [`{}`](#persistence-type-sha256-ea0f5902eac5bcc08632e0f44cb6cebe311ec7fccf77fd7247ef102b60e776f8) |
+| `graph` | 必需 | [`TeamWorkflowGraph`](#persistence-type-sha256-150749ed8a8293cfb5bc3511d228ca9e0f3695e1e7c1ac5a5d0af35956ed1e6c) |
+| `id` | 必需 | `string` |
+| `nodes` | 必需 | [`TeamWorkflowNodeState[]`](#persistence-type-sha256-e9c14116d3dcf66052a9e728ecf6278a29e186f8b6061cc5cc51963c4fd7ed69) |
+| `reviewRevision` | 可选 | `number` |
+| `status` | 必需 | [`union (4 variants)`](#persistence-type-sha256-9bcce9763043265ca1cc3e1e5e5f43ff149d8d9786d222655bc0ebc92ac4fc49) |
+| `template` | 必需 | [`TeamWorkflowTemplate`](#persistence-type-sha256-5281a0237a2e78204fb8c582193844491dc9905979c32d1aac3bc84f4df955af) |
+
+<a id="persistence-type-sha256-d2b4d018d997dd4a1c9e4d86b57a0591ca4c4d8e6c3e6c4ee620c5454df8a3f3"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamworkflownode"></a>
+
+<a id="persistence-type-teamworkflownode"></a>
+
+### `TeamWorkflowNode`
+
+SHA-256: `d2b4d018d997dd4a1c9e4d86b57a0591ca4c4d8e6c3e6c4ee620c5454df8a3f3`
+
+来源：[`packages/team/team-workspace/src/types.ts:58`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `completionCriteria` | 可选 | `string` |
+| `deliverables` | 可选 | [`string[]`](#persistence-type-sha256-93c33d9687613293f8c95d46c4d922fe9ceae83b84c384beff5c3315abe005f2) |
+| `departmentId` | 可选 | `string` |
+| `id` | 必需 | `string` |
+| `kind` | 必需 | [`union (7 variants)`](#persistence-type-sha256-a9d3ac4a1be1789f51b8e44b3ed4bb3d4881a2adcaa19cd8580c8508a2f26455) |
+| `name` | 必需 | `string` |
+| `responsibilities` | 可选 | `string` |
+| `reviewRequired` | 可选 | `boolean` |
+| `writeScopes` | 可选 | [`string[]`](#persistence-type-sha256-93c33d9687613293f8c95d46c4d922fe9ceae83b84c384beff5c3315abe005f2) |
+
+<a id="persistence-type-sha256-8b8e2ab987dffff805b192340157c92b1db6ad325a8d6fff5ad291158986bb67"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamworkflownodestate"></a>
+
+<a id="persistence-type-teamworkflownodestate"></a>
+
+### `TeamWorkflowNodeState`
+
+SHA-256: `8b8e2ab987dffff805b192340157c92b1db6ad325a8d6fff5ad291158986bb67`
+
+来源：[`packages/team/team-workspace/src/types.ts:78`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `assignmentAttempt` | 可选 | `number` |
+| `evidence` | 可选 | `string` |
+| `nodeId` | 必需 | `string` |
+| `reviewTasks` | 可选 | [`{ revision, taskId }[]`](#persistence-type-sha256-0ef8cc8489c8b0c4c756d95cfbaff8f25f5b7cf0a583415050bc266eb3783c0b) |
+| `selectedEdgeId` | 可选 | `string` |
+| `status` | 必需 | [`union (4 variants)`](#persistence-type-sha256-80884bf3576eb8af72a221be786f99b68dc7fc960fa924268322c8b6792641e4) |
+
+<a id="persistence-type-sha256-e9c14116d3dcf66052a9e728ecf6278a29e186f8b6061cc5cc51963c4fd7ed69"></a>
+
+### `TeamWorkflowNodeState[]`
+
+SHA-256: `e9c14116d3dcf66052a9e728ecf6278a29e186f8b6061cc5cc51963c4fd7ed69`
+
+[`TeamWorkflowNodeState`](#persistence-type-sha256-8b8e2ab987dffff805b192340157c92b1db6ad325a8d6fff5ad291158986bb67) 的数组。
+
+<a id="persistence-type-sha256-f8cef87c39e6da07266a6ab6ea313e5c167eeecd43e41571bb7c09fb6573cfe4"></a>
+
+### `TeamWorkflowNode[]`
+
+SHA-256: `f8cef87c39e6da07266a6ab6ea313e5c167eeecd43e41571bb7c09fb6573cfe4`
+
+[`TeamWorkflowNode`](#persistence-type-sha256-d2b4d018d997dd4a1c9e4d86b57a0591ca4c4d8e6c3e6c4ee620c5454df8a3f3) 的数组。
+
+<a id="persistence-type-sha256-a9018931486771ecb0ebc2d5764a3afca32b58a3e442303d75f796b567a61f85"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamworkflowpreparation"></a>
+
+<a id="persistence-type-teamworkflowpreparation"></a>
+
+### `TeamWorkflowPreparation`
+
+SHA-256: `a9018931486771ecb0ebc2d5764a3afca32b58a3e442303d75f796b567a61f85`
+
+来源：[`packages/team/team-workspace/src/types.ts:105`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `baseRevision` | 必需 | `number` |
+| `target` | 必需 | [`TeamWorkflowInstance`](#persistence-type-sha256-944278a43505bf64b97eca80a61b84d7995e3431b646f7ecb865219935b395cc) |
+| `tasks` | 必需 | [`{ revision, sessionId, taskId }[]`](#persistence-type-sha256-84c7505d83a3db53d41571783ec5a524e9441dd2302ee522658fbff5ae50f9d5) |
+
+<a id="persistence-type-sha256-5281a0237a2e78204fb8c582193844491dc9905979c32d1aac3bc84f4df955af"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamworkflowtemplate"></a>
+
+<a id="persistence-type-teamworkflowtemplate"></a>
+
+### `TeamWorkflowTemplate`
+
+SHA-256: `5281a0237a2e78204fb8c582193844491dc9905979c32d1aac3bc84f4df955af`
+
+来源：[`packages/team/team-workspace/src/types.ts:50`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `id` | 必需 | `string` |
+| `name` | 必需 | `string` |
+| `version` | 必需 | `number` |
+| `xml` | 必需 | `string` |
+
+<a id="persistence-type-sha256-2f5e1c2220f6f92e902493b69a1f3046279fe5e00690869d1bd9e0b90fceedeb"></a>
+
+### `TeamWorkflowTemplate[]`
+
+SHA-256: `2f5e1c2220f6f92e902493b69a1f3046279fe5e00690869d1bd9e0b90fceedeb`
+
+[`TeamWorkflowTemplate`](#persistence-type-sha256-5281a0237a2e78204fb8c582193844491dc9905979c32d1aac3bc84f4df955af) 的数组。
 
 <a id="persistence-type-sha256-4e887768586528565381dadbddee6cef555874148089f4579e0b4b1ad096fc9c"></a>
 
@@ -6425,7 +6935,11 @@ SHA-256: `5d03ba38734809bcbd2a55221bd938b3b3fc34b49bb686c6113e9e4931e3aa78`
 
 <a id="persistence-type-packagesteamagent-teamsrctypeststeamtaskid"></a>
 
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamdepartmentid"></a>
+
 <a id="persistence-type-packagesteamteam-workspacesrctypeststeammemberid"></a>
+
+<a id="persistence-type-packagesteamteam-workspacesrctypeststeamworkflowinstanceid"></a>
 
 <a id="persistence-type-packagesworkflowworkflowsrctypestsworkflowrunid"></a>
 
@@ -6443,6 +6957,8 @@ SHA-256: `5d03ba38734809bcbd2a55221bd938b3b3fc34b49bb686c6113e9e4931e3aa78`
 
 <a id="persistence-type-sessiontitleproviderid"></a>
 
+<a id="persistence-type-teamdepartmentid"></a>
+
 <a id="persistence-type-teamid"></a>
 
 <a id="persistence-type-teammemberid"></a>
@@ -6450,6 +6966,8 @@ SHA-256: `5d03ba38734809bcbd2a55221bd938b3b3fc34b49bb686c6113e9e4931e3aa78`
 <a id="persistence-type-teammessageid"></a>
 
 <a id="persistence-type-teamtaskid"></a>
+
+<a id="persistence-type-teamworkflowinstanceid"></a>
 
 <a id="persistence-type-toolcallid"></a>
 
@@ -6465,7 +6983,7 @@ SHA-256: `5d03ba38734809bcbd2a55221bd938b3b3fc34b49bb686c6113e9e4931e3aa78`
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-来源：[`packages/api/session-controller/src/types.ts:323`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:24`](../packages/core/session/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/action-cards/src/types.ts:12`](../packages/interaction/action-cards/src/types.ts) · [`packages/interaction/commands/src/brand.ts:22`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:9`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/team/agent-team/src/types.ts:20`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:32`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:8`](../packages/team/agent-team/src/types.ts) · [`packages/team/team-workspace/src/types.ts:9`](../packages/team/team-workspace/src/types.ts) · [`packages/workflow/workflow/src/types.ts:14`](../packages/workflow/workflow/src/types.ts)
+来源：[`packages/api/session-controller/src/types.ts:323`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:24`](../packages/core/session/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/action-cards/src/types.ts:12`](../packages/interaction/action-cards/src/types.ts) · [`packages/interaction/commands/src/brand.ts:22`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:17`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:9`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:14`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/team/agent-team/src/types.ts:20`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:32`](../packages/team/agent-team/src/types.ts) · [`packages/team/agent-team/src/types.ts:8`](../packages/team/agent-team/src/types.ts) · [`packages/team/team-workspace/src/types.ts:10`](../packages/team/team-workspace/src/types.ts) · [`packages/team/team-workspace/src/types.ts:26`](../packages/team/team-workspace/src/types.ts) · [`packages/team/team-workspace/src/types.ts:90`](../packages/team/team-workspace/src/types.ts) · [`packages/workflow/workflow/src/types.ts:14`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -6688,6 +7206,18 @@ SHA-256: `c99b81d8fe2714266d170b65a3d1b84c36c8c1009be5aa388a4aca3e395677a3`
 - `"product"`
 - `"project"`
 
+<a id="persistence-type-sha256-cba971821b47a89e86724ad0fa1cd12ea6f4b632e953fbeaedcb0a8dbe1e7b24"></a>
+
+### `union (3 variants)`
+
+SHA-256: `cba971821b47a89e86724ad0fa1cd12ea6f4b632e953fbeaedcb0a8dbe1e7b24`
+
+以下类型之一：
+
+- `boolean`
+- `number`
+- `string`
+
 <a id="persistence-type-sha256-fd0d91a1f9dd2efb8959bdf5e07f8f0a98b1cdfa38ce8d4732ebde0b44c3abd4"></a>
 
 ### `union (3 variants)`
@@ -6712,6 +7242,32 @@ SHA-256: `553cc44be721cca2a9015788102b84a617946252d373475e03e9a2caf7cb7d7e`
 - `"project-architecture"`
 - `"prototype"`
 - `"technical-architecture"`
+
+<a id="persistence-type-sha256-80884bf3576eb8af72a221be786f99b68dc7fc960fa924268322c8b6792641e4"></a>
+
+### `union (4 variants)`
+
+SHA-256: `80884bf3576eb8af72a221be786f99b68dc7fc960fa924268322c8b6792641e4`
+
+以下类型之一：
+
+- `"completed"`
+- `"ready"`
+- `"skipped"`
+- `"waiting"`
+
+<a id="persistence-type-sha256-9bcce9763043265ca1cc3e1e5e5f43ff149d8d9786d222655bc0ebc92ac4fc49"></a>
+
+### `union (4 variants)`
+
+SHA-256: `9bcce9763043265ca1cc3e1e5e5f43ff149d8d9786d222655bc0ebc92ac4fc49`
+
+以下类型之一：
+
+- `"completed"`
+- `"proposed"`
+- `"returned"`
+- `"running"`
 
 <a id="persistence-type-sha256-866f7b2dbdc5b421eab3e629312d1c839b75c259633b4b43b50d23bac44d92a0"></a>
 
@@ -6772,6 +7328,22 @@ SHA-256: `3305a4bb6b6c29b482ba91d59c60b47e8f98282d3dacc8c29e4a4c2712209bdd`
 - `"security-privacy-permission"`
 - `"service-stability"`
 - `"task-result"`
+
+<a id="persistence-type-sha256-a9d3ac4a1be1789f51b8e44b3ed4bb3d4881a2adcaa19cd8580c8508a2f26455"></a>
+
+### `union (7 variants)`
+
+SHA-256: `a9d3ac4a1be1789f51b8e44b3ed4bb3d4881a2adcaa19cd8580c8508a2f26455`
+
+以下类型之一：
+
+- `"agent"`
+- `"approval"`
+- `"end"`
+- `"exclusive"`
+- `"parallelJoin"`
+- `"parallelSplit"`
+- `"start"`
 
 <a id="persistence-type-sha256-bbc5696e3f13c758237b316e3cf08cda0b9fd51ffe672539883457769faa185d"></a>
 
@@ -6856,6 +7428,20 @@ SHA-256: `e4c18e294232c3ba6c9f1999f168263cc55956147cfe4121720899be8e52edd1`
 | `step` | 必需 | `number` |
 | `turn` | 必需 | `number` |
 
+<a id="persistence-type-sha256-1b1d26174047d847a9ad84dfb5767d3888ca595dc48a0919172af4291b26e2e1"></a>
+
+### `{ attempt, instanceId, nodeId }`
+
+SHA-256: `1b1d26174047d847a9ad84dfb5767d3888ca595dc48a0919172af4291b26e2e1`
+
+来源：[`packages/team/team-workspace/src/types.ts:314`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `attempt` | 必需 | `number` |
+| `instanceId` | 必需 | `string` |
+| `nodeId` | 必需 | `string` |
+
 <a id="persistence-type-sha256-1528539c63db8b23506f0209a99ce77d8ad138adfbfcee3d4769b7382d93756c"></a>
 
 ### `{ callId, files, turn }`
@@ -6891,7 +7477,7 @@ SHA-256: `45f2a07ea94573123b6ae14db787a40062dec3834f36d8be92c523d40ba28448`
 
 SHA-256: `75347134320730bb786eb30f4885d4a289cd8a2234a098007b293dd7599d6795`
 
-来源：[`packages/team/team-workspace/src/types.ts:165`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:377`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7170,6 +7756,29 @@ SHA-256: `3e4e7683b0192c9f0e6a75c59076108f017892cdb302a98032c2632fd79c356f`
 | `sourceCommandId` | 可选 | `string` |
 | `turn` | 必需 | [`OptionalSessionSeq`](#persistence-type-sha256-3bd652ebfa8726b3ce3937a4f1bd2759e02f86b3a08a20f9e41a8513656fbc5f) |
 
+<a id="persistence-type-sha256-b68baaf7d005e499b307429546c70af51b46c0b95e8dbb7efa6f4e29cb359465"></a>
+
+### `{ condition?, from, id, to }`
+
+SHA-256: `b68baaf7d005e499b307429546c70af51b46c0b95e8dbb7efa6f4e29cb359465`
+
+来源：[`packages/team/team-workspace/src/types.ts:74`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `condition` | 可选 | [`{ equals, field }`](#persistence-type-sha256-25dc0bcaf6a76cc2a691a3d19d46c26d8216d89e621f32dc9ae8f7392d2d5ee8) |
+| `from` | 必需 | `string` |
+| `id` | 必需 | `string` |
+| `to` | 必需 | `string` |
+
+<a id="persistence-type-sha256-988f439da86bf30761f806c1011ce554ad0248d3bb806c0ac51ff9380dadd864"></a>
+
+### `{ condition?, from, id, to }[]`
+
+SHA-256: `988f439da86bf30761f806c1011ce554ad0248d3bb806c0ac51ff9380dadd864`
+
+[`{ condition?, from, id, to }`](#persistence-type-sha256-b68baaf7d005e499b307429546c70af51b46c0b95e8dbb7efa6f4e29cb359465) 的数组。
+
 <a id="persistence-type-sha256-792eb6cb1f6bed8331e25d90ebd3b84a5c2c3f0f346ac5f64c4fb1d077eb463b"></a>
 
 ### `{ contentIndex, name, noticeIndex?, order, … }`
@@ -7281,6 +7890,20 @@ SHA-256: `374fdd68aee5ff844e378c0cbdd961d247a0f22e4ade0bb03d800cd2a46a2b8b`
 | `step` | 必需 | `number` |
 | `turn` | 必需 | `number` |
 
+<a id="persistence-type-sha256-a80d581d33380c47037b659c8210fda0015e9ba458c506d5362f27161f0034ed"></a>
+
+### `{ departments, enabled, members }`
+
+SHA-256: `a80d581d33380c47037b659c8210fda0015e9ba458c506d5362f27161f0034ed`
+
+来源：[`packages/team/team-workspace/src/types.ts:387`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `departments` | 必需 | [`TeamDepartmentConfig[]`](#persistence-type-sha256-022a3137bbd21350983879136f80c7b21b56e3d0bc545c5827104a39c324f599) |
+| `enabled` | 必需 | `boolean` |
+| `members` | 必需 | [`TeamEmployeeConfig[]`](#persistence-type-sha256-a4dc8de583d03ae4600268a4c950b4255c00ce4c9e71009bb4b7f812acabe754) |
+
 <a id="persistence-type-sha256-83079c8a3f733ac3fa603eefa0fbb4737ca4d8b69e7e2e7298b60f9ac4098693"></a>
 
 ### `{ description, name }`
@@ -7339,7 +7962,7 @@ SHA-256: `0a92c5bdfa06c2e2615b777728f3aa95f408d43b9012e7b754568311251db623`
 
 SHA-256: `c2a13242efc3bea4b36a843ddf1524ff4d33c765a71b582fa1fdbfa4fa148434`
 
-来源：[`packages/team/agent-team/src/types.ts:177`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:185`](../packages/team/agent-team/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7351,7 +7974,7 @@ SHA-256: `c2a13242efc3bea4b36a843ddf1524ff4d33c765a71b582fa1fdbfa4fa148434`
 
 SHA-256: `890b8453abb739bf4f77ef386f57733cc545845c4b0d7653f43719f3c4cfc916`
 
-来源：[`packages/team/team-workspace/src/types.ts:167`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/team/team-workspace/src/types.ts:379`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7384,6 +8007,19 @@ SHA-256: `bcf0caf62d964b2fcf5404bd5c909cfa9a21c3f3c96e6b7e36d9e33565223825`
 | `endSeq` | 必需 | `number` |
 | `op` | 必需 | `"replace"` |
 | `startSeq` | 必需 | `number` |
+
+<a id="persistence-type-sha256-25dc0bcaf6a76cc2a691a3d19d46c26d8216d89e621f32dc9ae8f7392d2d5ee8"></a>
+
+### `{ equals, field }`
+
+SHA-256: `25dc0bcaf6a76cc2a691a3d19d46c26d8216d89e621f32dc9ae8f7392d2d5ee8`
+
+来源：[`packages/team/team-workspace/src/types.ts:74`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `equals` | 必需 | [`union (3 variants)`](#persistence-type-sha256-cba971821b47a89e86724ad0fa1cd12ea6f4b632e953fbeaedcb0a8dbe1e7b24) |
+| `field` | 必需 | `string` |
 
 <a id="persistence-type-sha256-79650cfa10aa3c52440328d85e8a25f0ffadc8d7efd784e3c0819d8bb74a1985"></a>
 
@@ -9223,7 +9859,7 @@ SHA-256: `9c001ecb5e1d3c3894410db2a1e383842e5f8454fb52182338686158abc1b3ee`
 
 SHA-256: `b1ebd5cda47d90d980bb05bffc3f970c51537b9aff15b3bc3d639811727741b1`
 
-来源：[`packages/team/agent-team/src/types.ts:179`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:187`](../packages/team/agent-team/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9251,7 +9887,7 @@ SHA-256: `c460ea99c4124f01e9893c8febbcbd783cadb2d5b11f073ddcd8a9d7e5bf545d`
 
 SHA-256: `ea08ec1df0c33108fd03345b9af199cf04dea450aa045d3c683f216311403403`
 
-来源：[`packages/team/agent-team/src/types.ts:183`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:191`](../packages/team/agent-team/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9265,7 +9901,7 @@ SHA-256: `ea08ec1df0c33108fd03345b9af199cf04dea450aa045d3c683f216311403403`
 
 SHA-256: `0bcfaf5566d271028429ac7b562cb59053c9d78b8ae14708c35fac835108d1b1`
 
-来源：[`packages/team/agent-team/src/types.ts:185`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:193`](../packages/team/agent-team/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9336,6 +9972,49 @@ SHA-256: `e481c46af3813e0010558e93f578b2986acd658404cec2d1679e3ac2a6c48654`
 |---|---|---|
 | `reason` | 必需 | [`TurnEndReason`](#persistence-type-sha256-f1687f982fa3d41ef29e159feed154ecd13af4dd209acaee16038f223f2e9402) |
 | `turn` | 必需 | `number` |
+
+<a id="persistence-type-sha256-cd219c855a143a3ac338a01987591e375eb8606b7ebf9aeddee2bce43daff1d8"></a>
+
+### `{ revision, sessionId, taskId }`
+
+SHA-256: `cd219c855a143a3ac338a01987591e375eb8606b7ebf9aeddee2bce43daff1d8`
+
+来源：[`packages/team/team-workspace/src/types.ts:111`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `revision` | 必需 | `number` |
+| `sessionId` | 必需 | `string` |
+| `taskId` | 必需 | `string` |
+
+<a id="persistence-type-sha256-84c7505d83a3db53d41571783ec5a524e9441dd2302ee522658fbff5ae50f9d5"></a>
+
+### `{ revision, sessionId, taskId }[]`
+
+SHA-256: `84c7505d83a3db53d41571783ec5a524e9441dd2302ee522658fbff5ae50f9d5`
+
+[`{ revision, sessionId, taskId }`](#persistence-type-sha256-cd219c855a143a3ac338a01987591e375eb8606b7ebf9aeddee2bce43daff1d8) 的数组。
+
+<a id="persistence-type-sha256-81e34f2024fdfe8eaf1b36e0bd077cb4135121274259d4a84bb5bb65d6bc5637"></a>
+
+### `{ revision, taskId }`
+
+SHA-256: `81e34f2024fdfe8eaf1b36e0bd077cb4135121274259d4a84bb5bb65d6bc5637`
+
+来源：[`packages/team/team-workspace/src/types.ts:86`](../packages/team/team-workspace/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `revision` | 必需 | `number` |
+| `taskId` | 必需 | `string` |
+
+<a id="persistence-type-sha256-0ef8cc8489c8b0c4c756d95cfbaff8f25f5b7cf0a583415050bc266eb3783c0b"></a>
+
+### `{ revision, taskId }[]`
+
+SHA-256: `0ef8cc8489c8b0c4c756d95cfbaff8f25f5b7cf0a583415050bc266eb3783c0b`
+
+[`{ revision, taskId }`](#persistence-type-sha256-81e34f2024fdfe8eaf1b36e0bd077cb4135121274259d4a84bb5bb65d6bc5637) 的数组。
 
 <a id="persistence-type-sha256-9a2a9029f8d7ede05336980d8342737557f487b913bfd28853d0ab5214600ab5"></a>
 
@@ -9423,7 +10102,7 @@ SHA-256: `477614bca595a9e7adb5a1870be446b9a8684f3ba8950259d6289f2d3b74f028`
 
 SHA-256: `a9427866376b691aace0ce25aa0e1bdec2a14156a05152947a467da3f7967cb9`
 
-来源：[`packages/team/agent-team/src/types.ts:181`](../packages/team/agent-team/src/types.ts)
+来源：[`packages/team/agent-team/src/types.ts:189`](../packages/team/agent-team/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10693,17 +11372,17 @@ SHA-256: `0eaf45700718a7f5e36eca4a48a4921912005b28785bb41e57121bffccfe18b4`
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"workspace-root/change"` |
 
-<a id="persistence-type-sha256-bd90626f3c5f1affbc3508f27869cd57870ddf00d1025e5c57e345fa79d3a400"></a>
+<a id="persistence-type-sha256-39af759f12518f8d2783680b883f27e166289a55ad48962140daef9edcad1410"></a>
 
 <a id="persistence-type-eventworkspace-teamassignment"></a>
 
 ### `{ type: "workspace-team/assignment" }`
 
-SHA-256: `bd90626f3c5f1affbc3508f27869cd57870ddf00d1025e5c57e345fa79d3a400`
+SHA-256: `39af759f12518f8d2783680b883f27e166289a55ad48962140daef9edcad1410`
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
-| `data` | 必需 | [`TeamAssignment`](#persistence-type-sha256-eb3d8a23f29131423fb4c0a1b9131b3eacc0e5a84f96bbbc34a05d34dbf79903) |
+| `data` | 必需 | [`TeamAssignment`](#persistence-type-sha256-a31c63748510eecd067432264e1250386386a2b781b264c935f40929452e958b) |
 | `ignorable` | 可选 | `true` |
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
@@ -10741,6 +11420,22 @@ SHA-256: `f0f28e3ef3f9b36522c7058620a530e5e1d4703c9a3b8375b4305c2528dd67b6`
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"workspace-team/configure"` |
 
+<a id="persistence-type-sha256-e448d78f6ac75296e52315394b346884b01d19eaf04e7b0c535cc9c97ea2385a"></a>
+
+<a id="persistence-type-eventworkspace-teamdeliverable-review"></a>
+
+### `{ type: "workspace-team/deliverable-review" }`
+
+SHA-256: `e448d78f6ac75296e52315394b346884b01d19eaf04e7b0c535cc9c97ea2385a`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`TeamDeliverableReview`](#persistence-type-sha256-36ca45bb76859279d9fe466fcf2fa7dc93dc045c975c52fbf2c9979affbf3d7e) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"workspace-team/deliverable-review"` |
+
 <a id="persistence-type-sha256-085de1830961da172d78b1ebaa7d105a0bd1cbdd0a1ecec3313d7db5039ce294"></a>
 
 <a id="persistence-type-eventworkspace-teamdelivery-workflow"></a>
@@ -10756,6 +11451,70 @@ SHA-256: `085de1830961da172d78b1ebaa7d105a0bd1cbdd0a1ecec3313d7db5039ce294`
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"workspace-team/delivery-workflow"` |
+
+<a id="persistence-type-sha256-f1482879732204134a489c8719e313b2630ab95f4e86b5b672eeda26996ca885"></a>
+
+<a id="persistence-type-eventworkspace-teammanagement"></a>
+
+### `{ type: "workspace-team/management" }`
+
+SHA-256: `f1482879732204134a489c8719e313b2630ab95f4e86b5b672eeda26996ca885`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`TeamProfileSettings`](#persistence-type-sha256-4d788d1e7942a0dec712e44ed21709fd63beeb0ec24736b02a8d8bfef1e47aaa) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"workspace-team/management"` |
+
+<a id="persistence-type-sha256-d50c4fd97f2d9f44f0c90e87a236ce9e57989697ace7e1c891fd2ab1cb53a9f3"></a>
+
+<a id="persistence-type-eventworkspace-teamorganization"></a>
+
+### `{ type: "workspace-team/organization" }`
+
+SHA-256: `d50c4fd97f2d9f44f0c90e87a236ce9e57989697ace7e1c891fd2ab1cb53a9f3`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`{ departments, enabled, members }`](#persistence-type-sha256-a80d581d33380c47037b659c8210fda0015e9ba458c506d5362f27161f0034ed) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"workspace-team/organization"` |
+
+<a id="persistence-type-sha256-5a4f4db4c300e7811718445dc5bacab9ada52d6dd5467f77e3fa5c9947be273f"></a>
+
+<a id="persistence-type-eventworkspace-teamprocess"></a>
+
+### `{ type: "workspace-team/process" }`
+
+SHA-256: `5a4f4db4c300e7811718445dc5bacab9ada52d6dd5467f77e3fa5c9947be273f`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`TeamWorkflowInstance`](#persistence-type-sha256-944278a43505bf64b97eca80a61b84d7995e3431b646f7ecb865219935b395cc) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"workspace-team/process"` |
+
+<a id="persistence-type-sha256-a0d0242db4e17b5d323bf55175e74537651b695d7305247677a9173cc1810170"></a>
+
+<a id="persistence-type-eventworkspace-teamprocess-prepared"></a>
+
+### `{ type: "workspace-team/process-prepared" }`
+
+SHA-256: `a0d0242db4e17b5d323bf55175e74537651b695d7305247677a9173cc1810170`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`TeamWorkflowPreparation`](#persistence-type-sha256-a9018931486771ecb0ebc2d5764a3afca32b58a3e442303d75f796b567a61f85) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"workspace-team/process-prepared"` |
 
 <a id="persistence-type-sha256-fe7fec8c7972060030826309a5bbb741a71d192c53a5d524b8fd0af382ecab37"></a>
 
@@ -10795,7 +11554,7 @@ SHA-256: `e308ccf867a5398e316e0af8cb6ce238a8d33a63b9b384c8250a686786285f72`
 
 SHA-256: `7a3103768bff2bde766f5f5beb06620a0dea729b4ab4c9fac6d8643ee08f3cbe`
 
-来源：[`packages/core/session/src/types.ts:399`](../packages/core/session/src/types.ts) · [`packages/team/team-workspace/src/types.ts:163`](../packages/team/team-workspace/src/types.ts)
+来源：[`packages/core/session/src/types.ts:399`](../packages/core/session/src/types.ts) · [`packages/team/team-workspace/src/types.ts:375`](../packages/team/team-workspace/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10820,3 +11579,13 @@ SHA-256: `6a7ab1c5ad8ec672f7c972a469e23cca6c88771870786042677e03cdf25f55ac`
 | 属性 | 存在性 | 类型 |
 |---|---|---|
 | [`string`] | 索引签名 | `string` |
+
+<a id="persistence-type-sha256-ea0f5902eac5bcc08632e0f44cb6cebe311ec7fccf77fd7247ef102b60e776f8"></a>
+
+### `{}`
+
+SHA-256: `ea0f5902eac5bcc08632e0f44cb6cebe311ec7fccf77fd7247ef102b60e776f8`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| [`string`] | 索引签名 | [`union (3 variants)`](#persistence-type-sha256-cba971821b47a89e86724ad0fa1cd12ea6f4b632e953fbeaedcb0a8dbe1e7b24) |

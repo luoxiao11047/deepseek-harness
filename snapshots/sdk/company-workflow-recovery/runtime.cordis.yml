@@ -1,0 +1,11 @@
+- id: llm-replay
+  config:
+    providers:
+      - id: mock
+        name: Recorded workflow
+        models:
+          - id: lead
+          - id: alice
+- insert:
+    - id: team-workspace
+      name: '@deepseek-ai/dsh-team-workspace'

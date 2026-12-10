@@ -29,6 +29,8 @@
     // under its own tsconfig boundary.
     "paths": {
       "@deepseek-ai/dsh-team-workspace/capabilities": ["./packages/team/team-workspace/src/capabilities.ts"],
+      "@deepseek-ai/dsh-team-workspace/client": ["./packages/team/team-workspace/src/client.ts"],
+      "@deepseek-ai/dsh-team-workspace/profile-composition": ["./packages/team/team-workspace/src/profile-composition.ts"],
       "@deepseek-ai/dsh-team-workspace/types": ["./packages/team/team-workspace/src/types.ts"],
       "@deepseek-ai/dsh-team-workspace/skill-bundle": ["./packages/team/team-workspace/src/skill-bundle.ts"],
       "@deepseek-ai/dsh-desktop-publisher/*": ["./apps/desktop-publisher/src/*"],

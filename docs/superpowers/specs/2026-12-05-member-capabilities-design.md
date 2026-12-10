@@ -24,6 +24,6 @@ Cold recovery uses the accepted snapshot, including its files and credential ref
 
 ## Scope and verification
 
-The reference implementation is `D:/Code/deepseek-harness/plugins/xlx-agent-team`; only its per-member skill and MCP assembly informs this change. Database, knowledge-base and store-business integrations are excluded.
+The reference implementation is `plugins/xlx-agent-team` in a local reference checkout; only its per-member skill and MCP assembly informs this change. Database, knowledge-base and store-business integrations are excluded.
 
 Focused verification covers configuration defaults, ZIP rejection, secret-reference persistence, member isolation, dispatch ordering, duplicate activation, cold recovery and disposal. The real Web flow and GUI recording cover member configuration and visible failures. Package documentation is updated against the resulting implementation, with persistence acknowledgements and generated references owned by their existing tooling.

@@ -412,6 +412,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the committed next task revision.',
         throws: ['TEAM_TASK_PERSISTENCE_UNCONFIRMED when the task is visible but durability is unknown; read it before retrying.'],
       },
+      {
+        signature: 'async retireTaskByUser(caller: Agent, request: RetireTeamTaskRequest, signal?: AbortSignal): Promise<TeamTaskView>',
+        description: 'Retire a stopped member\'s task for a trusted user command; this method is not a model tool or Remote.',
+        parameters: [{ name: 'caller', description: 'Exact live root authorized by the user-facing service.' }, { name: 'request', description: 'Inspected task revision and original member owner.' }, { name: 'signal', description: 'Cancellation before the tombstone is appended.' }],
+        returns: 'Deleted task after its persistence barrier completes.',
+        throws: ['TEAM_TASK_PERSISTENCE_UNCONFIRMED when the tombstone is visible but durability is unknown.'],
+      },
     ],
   },
   {
@@ -5320,6 +5327,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Detached workspace projection.',
       },
       {
+        signature: 'isDepartmentHead(agent: Agent): boolean',
+        description: 'Resolve the caller\'s live departmental delegation role.',
+        parameters: [{ name: 'agent', description: 'exact caller.' }],
+        returns: 'Whether this member currently heads its department.',
+      },
+      {
         signature: 'canExecute(agent: Agent): boolean',
         description: 'Check whether the current member assignment permits execution against the current approved proposal.',
         parameters: [{ name: 'agent', description: 'Exact live member requesting a domain tool.' }],
@@ -5339,8 +5352,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async requestReview( agent: Agent, request: RequestTeamReview, signal?: AbortSignal, ): Promise<TeamWorkspaceView>',
-        description: 'Submit a new proposal for user confirmation.',
-        parameters: [{ name: 'agent', description: 'Live root coordinator.' }, { name: 'request', description: 'New content and expected revision.' }, { name: 'signal', description: 'Cancellation before publication.' }],
+        description: 'Submit a global proposal for user confirmation; accepted running or returned workflows use node task-evidence confirmations. Changing accepted scope requires the exact running or returned attempt and scope.reason; rejection records no review.',
+        parameters: [{ name: 'agent', description: 'Live root coordinator.' }, { name: 'request', description: 'New content, expected revision and an explicit workflowChange only for changed accepted scope.' }, { name: 'signal', description: 'Cancellation before publication.' }],
         returns: 'Workspace containing the pending proposal.',
       },
       {
@@ -5356,6 +5369,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Workspace ready to accept a new request identity for this member.',
       },
       {
+        signature: '@Remote async retireWorkflowTask(agent: Agent, request: RetireTeamWorkflowTask, signal?: AbortSignal): Promise<TeamWorkspaceView>',
+        description: 'Retire one stopped member task from an earlier attempt without approving or resuming its returned workflow.',
+        parameters: [{ name: 'agent', description: 'User-authorized live root coordinator.' }, { name: 'request', description: 'Displayed workflow, workspace and task revisions.' }, { name: 'signal', description: 'Cancellation before recording the task tombstone.' }],
+        returns: 'Workspace with its workflow still returned; task updates publish through the task projection.',
+        throws: ['TEAM_TASK_PERSISTENCE_UNCONFIRMED when a visible tombstone has unconfirmed durability; inspect the task before further action.'],
+      },
+      {
         signature: '@Remote async stop(agent: Agent, signal?: AbortSignal): Promise<void>',
         description: 'Interrupt the coordinator and its manually configured members without deleting their assignments.',
         parameters: [{ name: 'agent', description: 'User-authorized root coordinator.' }, { name: 'signal', description: 'Cancellation before issuing the interrupt.' }],
@@ -5367,10 +5387,57 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Newest-first activity with stable source identity.',
       },
       {
-        signature: 'async dispatch( agent: Agent, request: DispatchTeamRequest, signal?: AbortSignal, ): Promise<TeamDispatchReceipt>',
+        signature: '@Remote async validateWorkflowTemplate(template: TeamWorkflowTemplate, signal?: AbortSignal): Promise<void>',
+        description: 'Admit a version for the synchronous profile-settings update.',
+        parameters: [{ name: 'template', description: 'proposed template from the editor.' }, { name: 'signal', description: 'cancellation before caching the validated XML.' }],
+      },
+      {
+        signature: '@Remote async proposeWorkflow(agent: Agent, request: ProposeTeamWorkflow, signal?: AbortSignal): Promise<TeamWorkspaceView>',
+        description: 'Propose the exact XML version shown on the manager\'s canvas.',
+        parameters: [{ name: 'agent', description: 'root coordinator.' }, { name: 'request', description: 'bounded automatic graph or manual BPMN template.' }, { name: 'signal', description: 'cancellation before saving the proposal.' }],
+        returns: 'Workspace with a pending plan.',
+      },
+      {
+        signature: '@Remote async startWorkflow(agent: Agent, request: StartTeamWorkflow, signal?: AbortSignal): Promise<TeamWorkspaceView>',
+        description: 'Accept the displayed instance as the real user, retaining previously adopted review gates.',
+        parameters: [{ name: 'agent', description: 'user-authorized root.' }, { name: 'request', description: 'exact instance and workspace revision.' }, { name: 'signal', description: 'cancellation before saving the decision.' }],
+        returns: 'Workspace with the approved process attempt.',
+      },
+      {
+        signature: '@Remote async decideNode(agent: Agent, request: DecideTeamWorkflowNode, signal?: AbortSignal): Promise<TeamWorkspaceView>',
+        description: 'Decide a ready human activity and record a new attempt on return.',
+        parameters: [{ name: 'agent', description: 'user-authorized root.' }, { name: 'request', description: 'exact attempt, activity and decision.' }, { name: 'signal', description: 'cancellation before publication.' }],
+        returns: 'Workspace with the recorded decision.',
+      },
+      {
+        signature: 'async advanceWorkflow(agent: Agent, request: AdvanceTeamWorkflow, signal?: AbortSignal): Promise<TeamWorkspaceView>',
+        description: 'Advance ready agent activities using their completed board tasks and recorded member output.',
+        parameters: [{ name: 'agent', description: 'exact root coordinator.' }, { name: 'request', description: 'displayed attempt and immutable named routing facts.' }, { name: 'signal', description: 'cancellation while reading evidence.' }],
+        returns: 'Current workflow progress.',
+      },
+      {
+        signature: 'async dispatch( actor: Agent, request: DispatchTeamRequest, signal?: AbortSignal, ): Promise<TeamDispatchReceipt>',
         description: 'Deliver a planning or approved execution assignment exactly once per request identity.',
-        parameters: [{ name: 'agent', description: 'Exact live coordinator.' }, { name: 'request', description: 'Member assignment, idempotency identity and applicable approved revision.' }, { name: 'signal', description: 'Cancellation before cross-Session delivery.' }],
+        parameters: [{ name: 'actor', description: 'Exact live coordinator or department head.' }, { name: 'request', description: 'Member assignment, idempotency identity and applicable approved revision.' }, { name: 'signal', description: 'Cancellation before cross-Session delivery.' }],
         returns: 'Accepted assignment and child Session identities.',
+      },
+      {
+        signature: '@Remote uploadAvatar(request: EncodedImageAttachment, signal: AbortSignal): Promise<ImageAttachmentRef>',
+        description: 'Admit an image for later selection in the profile Settings form.',
+        parameters: [{ name: 'request', description: 'Canonical base64 image and declared media type.' }, { name: 'signal', description: 'Caller cancellation.' }],
+        returns: 'The normalized attachment reference to save through Settings.',
+      },
+      {
+        signature: '@Remote readAvatar(attachmentId: AttachmentId, signal: AbortSignal): Promise<{ readonly data: Uint8Array }>',
+        description: 'Read a current profile avatar by its attachment ID.',
+        parameters: [{ name: 'attachmentId', description: 'Reference ID cited by the current profile Settings roster.' }, { name: 'signal', description: 'Caller cancellation.' }],
+        returns: 'Verified image bytes in the binary response\'s `data` field.',
+      },
+      {
+        signature: '@Remote({ resources: { session: sessionId => [sessionId] } }) readSessionAvatar(sessionId: SessionId, attachmentId: AttachmentId, signal: AbortSignal): Promise<{ readonly data: Uint8Array }>',
+        description: 'Read an avatar from any accepted organization snapshot of the authorized root.',
+        parameters: [{ name: 'sessionId', description: 'Root Session whose history the caller may read.' }, { name: 'attachmentId', description: 'Reference ID cited by that Session.' }, { name: 'signal', description: 'Caller cancellation.' }],
+        returns: 'Verified image bytes in the binary response\'s `data` field.',
       },
     ],
   },
@@ -5698,11 +5765,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ToolCompositionError when the scope already offers another definition under one of the source\'s names, when the source itself offers several definitions under one of them, or when the source includes this service.'],
       },
       {
-        signature: 'restrict(filter: ToolRestriction): () => void',
-        description: 'Restrict inherited tools for the calling scope. Restrictions intersect; the scope\'s own registrations and inclusions stay visible. `allow` names must be ones an inherited registration or inclusion can offer; an inclusion contributes its unscoped entries, so a tool a provider adds to Agents later can be allowed in advance. `deny` accepts any name, so a scope can deny a tool before anything offers it.',
-        parameters: [{ name: 'filter', description: 'inherited-tool mask: `allow` (keep only) and/or `deny` (remove).' }],
+        signature: 'restrict(filter: ToolRestriction, options?: { allowPendingNames?: boolean }): () => void',
+        description: 'Restrict inherited tools for the calling scope. Restrictions intersect; the scope\'s own registrations and inclusions stay visible. By default, `allow` names must be ones an inherited registration or inclusion can offer; an inclusion contributes its unscoped entries, so a tool a provider adds to Agents later can be allowed in advance. With `allowPendingNames: true`, `allow` also retains exact names nothing offers yet; unlisted inherited tools remain hidden when providers add tools. `deny` accepts any name, so a scope can deny a tool before anything offers it.',
+        parameters: [{ name: 'filter', description: 'inherited-tool mask: `allow` (keep only) and/or `deny` (remove).' }, { name: 'options', description: 'set `allowPendingNames` to true to accept names nothing offers yet; defaults to false.' }],
         returns: 'the exact disposer that lifts this restriction.',
-        throws: ['Error when the context is unscoped, the filter is empty, a name is `run_code`, or an `allow` name is not inherited.'],
+        throws: ['Error when the context is unscoped, the filter is empty, a name is `run_code`, or an `allow` name is not inherited and pending names are not enabled.'],
       },
       {
         signature: 'get(name: string, scope?: ScopeKey): ToolDefinition | undefined',
@@ -7400,6 +7467,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AdmittedPromptContentPart = {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'image\';\n    readonly attachment: ImageAttachmentRef;\n} | {\n    readonly type: \'file\';\n    readonly attachment: FileAttachmentRef;\n};',
   },
   {
+    name: 'AdvanceTeamWorkflow',
+    declaration: 'export interface AdvanceTeamWorkflow extends StartTeamWorkflow {\n    attempt: number;\n    data?: Record<string, string | number | boolean>;\n}',
+  },
+  {
     name: 'AfterScheduleRecord',
     declaration: 'export interface AfterScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'after\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly afterSeconds: number;\n    readonly scheduledAt: string;\n}',
   },
@@ -8005,7 +8076,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConfigureTeamRequest',
-    declaration: 'export interface ConfigureTeamRequest {\n    expectedRevision: number;\n    enabled: boolean;\n    members: TeamMemberConfig[];\n}',
+    declaration: 'export interface ConfigureTeamRequest extends TeamCompanyProfileSettings {\n    expectedRevision: number;\n}',
   },
   {
     name: 'ConfinedArgv',
@@ -8360,6 +8431,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DecideTeamReview {\n    expectedRevision: number;\n    reviewRevision: number;\n    decision: \'approve\' | \'request_changes\';\n    feedback?: string;\n}',
   },
   {
+    name: 'DecideTeamWorkflowNode',
+    declaration: 'export interface DecideTeamWorkflowNode extends StartTeamWorkflow {\n    attempt: number;\n    nodeId: string;\n    decision: \'approve\' | \'return\';\n    feedback?: string;\n    reworkNodeId?: string;\n}',
+  },
+  {
     name: 'DeepSeekApiKeyHeader',
     declaration: 'export type DeepSeekApiKeyHeader = \'authorization\' | \'x-api-key\';',
   },
@@ -8481,7 +8556,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DispatchTeamRequest',
-    declaration: 'export interface DispatchTeamRequest {\n    memberId: TeamMemberId;\n    requestId: string;\n    phase: \'planning\' | \'execution\';\n    planningStage?: \'architecture\' | \'prototype\';\n    workKind?: \'development\' | \'acceptance\';\n    reviewRevision?: number;\n    subject: string;\n    description: string;\n    blockedBy?: TeamTaskId[];\n    writeScopes?: string[];\n}',
+    declaration: 'export interface DispatchTeamRequest {\n    memberId: TeamMemberId;\n    requestId: string;\n    phase: \'planning\' | \'execution\';\n    planningStage?: \'architecture\' | \'prototype\';\n    workKind?: \'development\' | \'acceptance\';\n    reviewRevision?: number;\n    subject: string;\n    description: string;\n    handoverFromTaskId?: TeamTaskId;\n    parentTaskId?: TeamTaskId;\n    workflow?: {\n        instanceId: TeamWorkflowInstanceId;\n        nodeId: string;\n        attempt: number;\n    };\n    blockedBy?: TeamTaskId[];\n    writeScopes?: string[];\n}',
   },
   {
     name: 'DocumentRenderer',
@@ -10924,6 +10999,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PromptSubmitResult = {\n    text: string;\n    context?: readonly string[];\n    drop?: undefined;\n} | {\n    drop: string;\n    text?: undefined;\n    context?: undefined;\n};',
   },
   {
+    name: 'ProposeTeamWorkflow',
+    declaration: 'export type ProposeTeamWorkflow = {\n    expectedRevision: number;\n} & ({\n    template: TeamWorkflowTemplate;\n} | {\n    id: string;\n    version: number;\n    name: string;\n    graph: TeamWorkflowGraph;\n});',
+  },
+  {
     name: 'ProviderRequestId',
     declaration: 'export type ProviderRequestId = Branded<\'ProviderRequestId\'>;',
   },
@@ -11217,7 +11296,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RequestTeamReview',
-    declaration: 'export interface RequestTeamReview {\n    expectedRevision: number;\n    content: string;\n    stage?: \'architecture\' | \'prototype\' | \'acceptance\';\n    baseRevision?: number;\n    artifacts?: TeamReviewArtifact[];\n    reports?: TeamAcceptanceReport[];\n    deliveryRound?: number;\n}',
+    declaration: 'export interface RequestTeamReview {\n    expectedRevision: number;\n    content: string;\n    stage?: \'architecture\' | \'prototype\' | \'acceptance\';\n    scope?: TeamReviewScope;\n    workflowChange?: {\n        instanceId: TeamWorkflowInstanceId;\n        attempt: number;\n    };\n    baseRevision?: number;\n    artifacts?: TeamDeliverableArtifact[];\n    reports?: TeamAcceptanceReport[];\n    deliveryRound?: number;\n}',
   },
   {
     name: 'RequestUserInput',
@@ -11266,6 +11345,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResumeAgentOptions',
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
+  },
+  {
+    name: 'RetireTeamTaskRequest',
+    declaration: 'export interface RetireTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly ownerId: SessionId;\n}',
+  },
+  {
+    name: 'RetireTeamWorkflowTask',
+    declaration: 'export interface RetireTeamWorkflowTask extends StartTeamWorkflow {\n    attempt: number;\n    taskId: TeamTaskId;\n    taskRevision: number;\n}',
   },
   {
     name: 'RetryPolicyConfig',
@@ -12540,6 +12627,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type StagedAttachment = {\n    readonly type: \'file\';\n    readonly attachment: FileAttachmentRef;\n} | {\n    readonly type: \'image\';\n    readonly attachment: ImageAttachmentRef;\n    readonly encodedBytes: number;\n};',
   },
   {
+    name: 'StartTeamWorkflow',
+    declaration: 'export interface StartTeamWorkflow {\n    expectedRevision: number;\n    instanceId: TeamWorkflowInstanceId;\n}',
+  },
+  {
     name: 'StopShareRequest',
     declaration: 'export interface StopShareRequest {\n    readonly shareId: string;\n}',
   },
@@ -12873,11 +12964,43 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TeamActivityEntry',
-    declaration: 'export interface TeamActivityEntry {\n    sourceSessionId: SessionId;\n    seq: number;\n    time: number;\n    kind: \'message\' | \'task\' | \'execution\' | \'review\' | \'assignment\';\n    executionState?: \'running\' | \'completed\' | \'interrupted\' | \'failed\';\n    phase?: \'planning\' | \'execution\';\n    text: string;\n    senderSessionId?: SessionId;\n    recipientSessionId?: SessionId;\n}',
+    declaration: 'export interface TeamActivityEntry {\n    sourceSessionId: SessionId;\n    seq: number;\n    time: number;\n    kind: \'message\' | \'task\' | \'execution\' | \'review\' | \'assignment\' | \'organization\';\n    executionState?: \'running\' | \'completed\' | \'interrupted\' | \'failed\';\n    phase?: \'planning\' | \'execution\';\n    text: string;\n    parentTaskId?: TeamTaskId;\n    senderSessionId?: SessionId;\n    recipientSessionId?: SessionId;\n}',
+  },
+  {
+    name: 'TeamCompanyPolicy',
+    declaration: 'export interface TeamCompanyPolicy {\n    instructions?: string;\n    knowledge?: string;\n}',
+  },
+  {
+    name: 'TeamCompanyProfileSettings',
+    declaration: 'export interface TeamCompanyProfileSettings extends TeamProfileSettings {\n    company?: TeamCompanyPolicy;\n    departmentProfiles?: TeamDepartmentProfile[];\n}',
+  },
+  {
+    name: 'TeamDeliverableArtifact',
+    declaration: 'export interface TeamDeliverableArtifact {\n    kind: string;\n    memberId: TeamMemberId;\n    title: string;\n    html: string;\n}',
+  },
+  {
+    name: 'TeamDeliverableReview',
+    declaration: 'export interface TeamDeliverableReview {\n    revision: number;\n    content: string;\n    status: \'pending\' | \'approved\' | \'changes-requested\';\n    feedback?: string;\n    stage?: \'architecture\';\n    scope: TeamReviewScope;\n    artifacts?: TeamDeliverableArtifact[];\n}',
+  },
+  {
+    name: 'TeamDepartmentConfig',
+    declaration: 'export interface TeamDepartmentConfig {\n    id: TeamDepartmentId;\n    name: string;\n    responsibilities: string;\n    leaderMemberId?: TeamMemberId;\n}',
+  },
+  {
+    name: 'TeamDepartmentId',
+    declaration: 'export type TeamDepartmentId = Branded<\'TeamDepartmentId\'>;',
+  },
+  {
+    name: 'TeamDepartmentProfile',
+    declaration: 'export interface TeamDepartmentProfile {\n    departmentId: TeamDepartmentId;\n    instructions?: string;\n    knowledge?: string;\n    acceptanceCriteria?: string;\n    capabilities?: MemberCapabilities;\n    workflows?: {\n        templateId: string;\n        version: number;\n    }[];\n}',
   },
   {
     name: 'TeamDispatchReceipt',
     declaration: 'export interface TeamDispatchReceipt {\n    requestId: string;\n    memberId: TeamMemberId;\n    sessionId: SessionId;\n    taskId: TeamTaskId;\n}',
+  },
+  {
+    name: 'TeamEmployeeConfig',
+    declaration: 'export interface TeamEmployeeConfig extends TeamMemberConfig {\n    avatar?: ImageAttachmentRef;\n    departmentId?: TeamDepartmentId;\n}',
   },
   {
     name: 'TeamHistoryPage',
@@ -12888,6 +13011,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TeamHistoryRequest {\n    before?: Record<string, number>;\n    after?: Record<string, number>;\n}',
   },
   {
+    name: 'TeamManagerConfig',
+    declaration: 'export interface TeamManagerConfig {\n    name?: string;\n    instructions?: string;\n    avatar?: ImageAttachmentRef;\n}',
+  },
+  {
     name: 'TeamMemberConfig',
     declaration: 'export interface TeamMemberConfig {\n    id: TeamMemberId;\n    name: string;\n    role: string;\n    instructions: string;\n    model: ModelSelection;\n    description?: string;\n    enabled?: boolean;\n    capabilities?: MemberCapabilities;\n}',
   },
@@ -12896,12 +13023,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TeamMemberId = Branded<\'TeamMemberId\'>;',
   },
   {
+    name: 'TeamProfileSettings',
+    declaration: 'export interface TeamProfileSettings {\n    enabled: boolean;\n    members: TeamEmployeeConfig[];\n    departments?: TeamDepartmentConfig[];\n    manager?: TeamManagerConfig;\n    templates?: TeamWorkflowTemplate[];\n}',
+  },
+  {
     name: 'TeamReview',
     declaration: 'export interface TeamReview {\n    revision: number;\n    content: string;\n    status: \'pending\' | \'approved\' | \'changes-requested\';\n    feedback?: string;\n    stage?: \'architecture\' | \'prototype\' | \'acceptance\';\n    baseRevision?: number;\n    artifacts?: TeamReviewArtifact[];\n    reports?: TeamAcceptanceReport[];\n    deliveryRound?: number;\n}',
   },
   {
     name: 'TeamReviewArtifact',
     declaration: 'export interface TeamReviewArtifact {\n    kind: \'product-architecture\' | \'project-architecture\' | \'technical-architecture\' | \'prototype\';\n    memberId: TeamMemberId;\n    title: string;\n    html: string;\n}',
+  },
+  {
+    name: 'TeamReviewScope',
+    declaration: 'export interface TeamReviewScope {\n    label: string;\n    reason: string;\n}',
+  },
+  {
+    name: 'TeamReviewView',
+    declaration: 'export type TeamReviewView = (TeamReview & {\n    scope?: never;\n}) | (TeamDeliverableReview & {\n    baseRevision?: never;\n    deliveryRound?: never;\n    reports?: never;\n});',
   },
   {
     name: 'TeamTaskAction',
@@ -12920,12 +13059,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TeamTaskView {\n    readonly id: TeamTaskId;\n    readonly revision: number;\n    readonly subject: string;\n    readonly description: string;\n    readonly status: TeamTaskStatus;\n    readonly blockedBy: TeamTaskId[];\n    readonly writeScopes: string[];\n    readonly ownerId?: SessionId;\n    readonly ownerName?: string;\n    readonly ready: boolean;\n    readonly writeScopeWarnings: string[];\n}',
   },
   {
+    name: 'TeamWorkflowAssignment',
+    declaration: 'export interface TeamWorkflowAssignment {\n    memberId: TeamMemberId;\n    sessionId: SessionId;\n    taskId: TeamTaskId;\n    parentTaskId?: TeamTaskId;\n    attempt: number;\n}',
+  },
+  {
+    name: 'TeamWorkflowGraph',
+    declaration: 'export interface TeamWorkflowGraph {\n    nodes: TeamWorkflowNode[];\n    edges: {\n        id: string;\n        from: string;\n        to: string;\n        condition?: {\n            field: string;\n            equals: string | number | boolean;\n        };\n    }[];\n}',
+  },
+  {
+    name: 'TeamWorkflowInstance',
+    declaration: 'export interface TeamWorkflowInstance {\n    id: TeamWorkflowInstanceId;\n    template: TeamWorkflowTemplate;\n    graph: TeamWorkflowGraph;\n    status: \'proposed\' | \'running\' | \'returned\' | \'completed\';\n    attempt: number;\n    nodes: TeamWorkflowNodeState[];\n    reviewRevision?: number;\n    data: Record<string, string | number | boolean>;\n}',
+  },
+  {
+    name: 'TeamWorkflowInstanceId',
+    declaration: 'export type TeamWorkflowInstanceId = Branded<\'TeamWorkflowInstanceId\'>;',
+  },
+  {
+    name: 'TeamWorkflowNode',
+    declaration: 'export interface TeamWorkflowNode {\n    id: string;\n    name: string;\n    kind: \'start\' | \'end\' | \'agent\' | \'approval\' | \'exclusive\' | \'parallelSplit\' | \'parallelJoin\';\n    departmentId?: TeamDepartmentId;\n    responsibilities?: string;\n    deliverables?: string[];\n    writeScopes?: string[];\n    completionCriteria?: string;\n    reviewRequired?: boolean;\n}',
+  },
+  {
+    name: 'TeamWorkflowNodeState',
+    declaration: 'export interface TeamWorkflowNodeState {\n    nodeId: string;\n    status: \'waiting\' | \'ready\' | \'completed\' | \'skipped\';\n    assignmentAttempt?: number;\n    selectedEdgeId?: string;\n    evidence?: string;\n    reviewTasks?: {\n        taskId: TeamTaskId;\n        revision: number;\n    }[];\n}',
+  },
+  {
+    name: 'TeamWorkflowTemplate',
+    declaration: 'export interface TeamWorkflowTemplate {\n    id: string;\n    version: number;\n    name: string;\n    xml: string;\n}',
+  },
+  {
     name: 'TeamWorkspaceMember',
-    declaration: 'export interface TeamWorkspaceMember extends TeamMemberConfig {\n    sessionId?: SessionId;\n    started?: boolean;\n    recoveryRequestId?: string;\n}',
+    declaration: 'export interface TeamWorkspaceMember extends TeamEmployeeConfig {\n    sessionId?: SessionId;\n    started?: boolean;\n    recoveryRequestId?: string;\n}',
   },
   {
     name: 'TeamWorkspaceView',
-    declaration: 'export interface TeamWorkspaceView {\n    enabled: boolean;\n    revision: number;\n    members: TeamWorkspaceMember[];\n    review?: TeamReview;\n    delivery?: {\n        version: 1;\n        round: number;\n        architecture?: TeamReview;\n        prototype?: TeamReview;\n    };\n    failure?: string;\n}',
+    declaration: 'export interface TeamWorkspaceView {\n    enabled: boolean;\n    revision: number;\n    members: TeamWorkspaceMember[];\n    departments?: TeamDepartmentConfig[];\n    manager?: TeamManagerConfig;\n    templates?: TeamWorkflowTemplate[];\n    workflow?: TeamWorkflowInstance;\n    workflowAssignments?: TeamWorkflowAssignment[];\n    review?: TeamReviewView;\n    delivery?: {\n        version: 1;\n        round: number;\n        architecture?: TeamReviewView;\n        prototype?: TeamReview;\n    };\n    failure?: string;\n}',
   },
   {
     name: 'TerminalBackend',
@@ -13257,7 +13424,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolsService',
-    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context);\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setEnvironments(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
+    declaration: 'export class ToolsService extends Service implements ToolRegistry {\n    static inject;\n    static Config;\n    constructor(ctx: Context);\n    register(tool: ToolDefinition): () => void;\n    include(registry: Pick<ToolRegistry, \'get\' | \'getAll\'>): () => void;\n    restrict(filter: ToolRestriction, options?: {\n        allowPendingNames?: boolean;\n    }): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    getAll(scope?: ScopeKey): readonly ToolDefinition[];\n    setRoot(registry: ToolRegistry): () => void;\n    setEnvironments(registry: ToolRegistry): () => void;\n    async execute(input: ToolBatchInput): Promise<ToolBatchResult>;\n    guard(guard: ToolGuard): () => void;\n    checkGuards(exec: ToolExecution): ToolGuardDenial | undefined;\n}',
   },
   {
     name: 'ToolStep',

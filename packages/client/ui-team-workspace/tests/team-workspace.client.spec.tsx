@@ -2,19 +2,276 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, SlotTestRuntime, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import * as resources from '@deepseek-ai/dsh-client-resources/client'
+import { FenceCodeBlock, MarkdownDelegateProvider, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
+import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+import { HtmlInline } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/html/HtmlInline.tsx'
+import { en as htmlEn, zh as htmlZh } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/html/locales.ts'
 import type { SlotFactoryMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { TeamActivityEntry, TeamMemberConfig, TeamMemberId } from '@deepseek-ai/dsh-team-workspace/types'
+import type {
+  DecideTeamWorkflowNode, TeamActivityEntry, TeamDepartmentId, TeamMemberConfig, TeamMemberId, TeamWorkflowInstanceId,
+  TeamWorkflowNodeState, TeamProfileSettings,
+} from '@deepseek-ai/dsh-team-workspace/types'
 import type { MemberMcp } from '@deepseek-ai/dsh-team-workspace/capabilities'
-import type {} from '../src/client/index.ts'
-import { Activity, TeamWorkspace, type MemberRow, type TeamWorkspaceProps } from '../src/client/TeamWorkspace.tsx'
+import * as teamWorkspace from '../src/client/index.ts'
+import { Activity, DeliveryReviews, TeamWorkspace, type MemberRow, type TeamWorkspaceProps } from '../src/client/TeamWorkspace.tsx'
 import { TeamSettings, type TeamSettingsProps } from '../src/client/TeamSettings.tsx'
 import { TeamChatContent, type TeamChatContentProps } from '../src/client/TeamChat.tsx'
+import { TeamMarkdown } from '../src/client/TeamMarkdown.tsx'
 import { en } from '../src/client/locales.ts'
+import { buildCompanyExample, getCompanyExamples } from '../src/client/company-examples.ts'
+import { parseWorkflow } from '../../../team/team-workspace/src/workflow.ts'
+import { profileSettings } from '../../../team/team-workspace/src/schemas.ts'
 
 afterEach(cleanup)
+
+describe('company case library', () => {
+  it('builds every industry and function case with independent employees and valid workflow references', async () => {
+    const examples = getCompanyExamples(makeTranslate(en, commonEn))
+    expect(examples).toHaveLength(11)
+    const previous: TeamProfileSettings = { enabled: false, members: [member], manager: { name: 'Existing manager' } }
+    const previousValue = structuredClone(previous)
+    const employeeIds = new Set<string>()
+    const templateIds = new Set<string>()
+    for (const draft of examples) {
+      for (const department of draft.departments) {
+        department.selected = true
+        for (const employee of department.employees) { employee.selected = true; employee.model = alternative }
+      }
+      for (const workflow of draft.workflows) workflow.selected = true
+      const built = buildCompanyExample(draft, previous, modelGroups)
+      expect(built.ok, draft.id).toBe(true)
+      if (!built.ok) throw new Error('Case did not build: ' + draft.id)
+      expect(built.added.templates).toHaveLength(2)
+      expect(built.settings.enabled).toBe(false)
+      expect(built.settings.members[0]).toEqual(member)
+      expect(built.settings.manager).toEqual(previous.manager)
+      expect(profileSettings.safeParse(built.settings).success).toBe(true)
+      const departmentIds = new Set(built.added.departments.map(row => row.id))
+      for (const employee of built.added.members) {
+        expect(employeeIds.has(employee.id)).toBe(false)
+        employeeIds.add(employee.id)
+        expect(departmentIds.has(employee.departmentId!)).toBe(true)
+        expect(employee.model).toEqual(alternative)
+        expect(employee.capabilities?.skills ?? []).toEqual([])
+        expect(employee.capabilities?.mcp ?? []).toEqual([])
+      }
+      const workCounts: number[] = []
+      for (const template of built.added.templates) {
+        expect(templateIds.has(template.id)).toBe(false)
+        templateIds.add(template.id)
+        const graph = await parseWorkflow(template.xml)
+        const work = graph.nodes.filter(row => row.kind === 'agent')
+        workCounts.push(work.length)
+        expect(work.at(-1)?.reviewRequired).toBe(true)
+        for (const node of work) {
+          expect(departmentIds.has(node.departmentId!)).toBe(true)
+          expect(node.responsibilities?.length).toBeGreaterThan(0)
+          expect(node.deliverables?.length).toBeGreaterThan(0)
+          expect(node.completionCriteria?.length).toBeGreaterThan(0)
+          expect(node.writeScopes ?? []).toEqual([])
+        }
+      }
+      expect(workCounts).toContain(1)
+      expect(workCounts.some(count => count > 1)).toBe(true)
+    }
+    expect(templateIds.size).toBe(22)
+    expect(previous).toEqual(previousValue)
+  })
+
+  it('keeps invalid choices out of the company settings', () => {
+    const draft = getCompanyExamples(makeTranslate(en, commonEn)).find(row => row.id === 'support')!
+    const original: TeamProfileSettings = { enabled: true, members: [member] }
+    const codes = (result: ReturnType<typeof buildCompanyExample>) => result.ok ? [] : result.problems.map(problem => problem.code)
+    const missing = buildCompanyExample(draft, original, modelGroups)
+    expect(codes(missing)).toContain('model')
+    if (!missing.ok) expect(missing.problems.some(problem => problem.code === 'model' && !!problem.name)).toBe(true)
+    for (const department of draft.departments) {
+      for (const employee of department.employees) employee.model = model
+    }
+    const department = draft.departments[0]!
+    const leader = department.employees.find(employee => employee.key === department.leaderKey)!
+    leader.selected = false
+    expect(codes(buildCompanyExample(draft, original, modelGroups))).toContain('leader')
+    leader.selected = true
+    department.selected = false
+    expect(codes(buildCompanyExample(draft, original, modelGroups))).toContain('reference')
+    department.selected = true
+    leader.name = member.name
+    expect(codes(buildCompanyExample(draft, original, modelGroups))).toContain('name')
+    leader.name = 'New support lead'
+    leader.instructions = ' '
+    expect(codes(buildCompanyExample(draft, original, modelGroups))).toContain('fields')
+    leader.instructions = 'Review customer facts and draft a response.'
+    expect(codes(buildCompanyExample(draft, original, []))).toContain('model')
+    leader.description = ''
+    expect(buildCompanyExample(draft, original, modelGroups).ok).toBe(true)
+    leader.model = { ...model, contextBudget: { contextWindow: 1_000_001 } }
+    expect(codes(buildCompanyExample(draft, original, contextGroups))).toContain('model')
+    leader.model = { ...model, contextBudget: { contextWindow: 64_000 } }
+    expect(codes(buildCompanyExample(draft, original, contextGroups))).toContain('model')
+    leader.model = { ...model, contextBudget: { contextWindow: 1_000_000 } }
+    const compatible = buildCompanyExample(draft, original, contextGroups)
+    expect(compatible.ok).toBe(true)
+    if (compatible.ok) {
+      expect(compatible.added.members.find(row => row.name === leader.name)?.model.contextBudget?.contextWindow).toBe(1_000_000)
+    }
+    leader.model = model
+    const workflow = draft.workflows[0]!
+    workflow.nodes.at(-1)!.reviewRequired = false
+    expect(codes(buildCompanyExample(draft, original, modelGroups))).toContain('workflow')
+    workflow.nodes.at(-1)!.reviewRequired = true
+    const full: TeamProfileSettings = { enabled: false, members: Array.from({ length: 128 }, (_, index) => ({
+      ...member, id: `old-${index}` as TeamMemberId, name: `Old ${index}`,
+    })) }
+    expect(codes(buildCompanyExample(draft, full, modelGroups))).toContain('limit')
+    expect(original).toEqual({ enabled: true, members: [member] })
+  })
+
+  it('browses industry and function cases without changing the company', () => {
+    const { save } = setupSettings()
+    fireEvent.click(screen.getByRole('tab', { name: 'Case library' }))
+    expect(screen.getByRole('heading', { name: 'Customer support' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Retail and e-commerce' })).toBeTruthy()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('previews and cancels a case without validating or saving it', () => {
+    const validate = vi.fn<NonNullable<TeamSettingsProps['validateWorkflow']>>().mockResolvedValue(null)
+    const { save } = setupSettings(modelGroups, { validateWorkflow: validate })
+    fireEvent.click(screen.getByRole('tab', { name: 'Case library' }))
+    fireEvent.click(within(screen.getByRole('article', { name: 'Customer support' })).getByRole('button', { name: 'Configure case' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }))
+    expect(screen.getByRole('button', { name: 'Save to company' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('heading', { name: 'Changes to your company' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('article', { name: 'Customer support' })).toBeTruthy()
+    expect(validate).not.toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('validates the selected workflows before one complete company save', async () => {
+    let finishFirstValidation: (value: string | null) => void = () => { throw new Error('No pending validation') }
+    const firstValidation = new Promise<string | null>((resolve) => { finishFirstValidation = resolve })
+    const validate = vi.fn<NonNullable<TeamSettingsProps['validateWorkflow']>>().mockResolvedValue(null)
+      .mockImplementationOnce(() => firstValidation)
+    const { save, props } = setupSettings(modelGroups, { validateWorkflow: validate })
+    fireEvent.click(screen.getByRole('tab', { name: 'Case library' }))
+    fireEvent.click(within(screen.getByRole('article', { name: 'Customer support' })).getByRole('button', { name: 'Configure case' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Model for selected new employees' })).getByRole('button', { name: 'Model B' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply model' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save to company' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Saving…' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Workflows' }))
+    expect(screen.getByRole('heading', { name: 'Changes to your company' })).toBeTruthy()
+    expect(validate).toHaveBeenCalledTimes(1)
+    expect(save).not.toHaveBeenCalled()
+    finishFirstValidation(null)
+    await waitFor(() => { expect(save).toHaveBeenCalledTimes(1) })
+    expect(validate).toHaveBeenCalledTimes(2)
+    const [revision, next] = save.mock.calls[0]!
+    expect(revision).toBe(1)
+    expect(next.enabled).toBe(false)
+    expect(next.members[0]).toEqual(member)
+    expect(next.members.slice(1).every(employee => employee.model.provider === alternative.provider
+      && employee.model.model === alternative.model)).toBe(true)
+    expect(next.departments?.every(department => next.members.some(employee => employee.id === department.leaderMemberId
+      && employee.departmentId === department.id))).toBe(true)
+    expect(next.templates).toHaveLength(2)
+    expect(props.settings.value).toEqual({ enabled: false, members: [member] })
+    await waitFor(() => { expect(screen.getByText('Case saved. Changes apply to new conversations.')).toBeTruthy() })
+  })
+
+  it('retains the draft when settings change during workflow validation', async () => {
+    let finishValidation: (value: string | null) => void = () => { throw new Error('No pending validation') }
+    const pending = new Promise<string | null>((resolve) => { finishValidation = resolve })
+    const validate = vi.fn<NonNullable<TeamSettingsProps['validateWorkflow']>>().mockImplementation(() => pending)
+    const { save, props, rerender } = setupSettings(modelGroups, { validateWorkflow: validate })
+    fireEvent.click(screen.getByRole('tab', { name: 'Case library' }))
+    fireEvent.click(within(screen.getByRole('article', { name: 'Customer support' })).getByRole('button', { name: 'Configure case' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Model for selected new employees' })).getByRole('button', { name: 'Model B' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply model' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save to company' }))
+    rerender(<TeamSettings {...props} settings={{ ...props.settings, revision: 2 }} />)
+    finishValidation(null)
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Save to company' }).hasAttribute('disabled')).toBe(true) })
+    expect(screen.getByText('Settings, models, or the draft changed. Review the changes again before saving.')).toBeTruthy()
+    expect(save).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Changes to your company' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['examples.back'] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }))
+    expect(screen.getByRole('button', { name: 'Save to company' }).hasAttribute('disabled')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Save to company' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledTimes(1) })
+    expect(save.mock.calls[0]?.[0]).toBe(2)
+  })
+
+  it('recognizes a saved company after its save response was not confirmed', async () => {
+    const validate = vi.fn<NonNullable<TeamSettingsProps['validateWorkflow']>>().mockResolvedValue(null)
+    const { save, props, rerender } = setupSettings(modelGroups, { validateWorkflow: validate })
+    save.mockResolvedValue('failed')
+    fireEvent.click(screen.getByRole('tab', { name: 'Case library' }))
+    fireEvent.click(within(screen.getByRole('article', { name: 'Customer support' })).getByRole('button', { name: 'Configure case' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Model for selected new employees' })).getByRole('button', { name: 'Model B' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply model' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save to company' }))
+    await waitFor(() => { expect(screen.getByText(en['examples.saveFailed'])).toBeTruthy() })
+    const next = save.mock.calls[0]?.[1]
+    if (next === undefined) throw new Error('No company save was attempted')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText(en['examples.saveFailed'])).toBeNull()
+    rerender(<TeamSettings {...props} settings={{ ...props.settings, value: next, revision: 2 }} />)
+    await waitFor(() => { expect(screen.getByText(en['examples.saved'])).toBeTruthy() })
+    const repeatedSave = screen.queryByRole('button', { name: 'Save to company' })
+    expect(repeatedSave === null || repeatedSave.hasAttribute('disabled')).toBe(true)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens existing model settings while retaining the case draft', () => {
+    const requested: string[] = []
+    const { save } = setupSettings([], {
+      renderFactorySlot: (key, input) => {
+        if (key !== 'settings.section.view') return null
+        const { id, close } = input as SlotFactoryMap['settings.section.view']['props']
+        requested.push(id)
+        return <button type="button" onClick={close}>Return to the company</button>
+      },
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Case library' }))
+    fireEvent.click(within(screen.getByRole('article', { name: 'Customer support' })).getByRole('button', { name: 'Configure case' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Configure models' }))
+    expect(screen.getByRole('dialog', { name: 'Configure models' })).toBeTruthy()
+    expect(requested).toContain('models')
+    fireEvent.click(screen.getByRole('button', { name: 'Return to the company' }))
+    expect(screen.getByRole('heading', { name: 'Customer support' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Preview changes' })).toBeTruthy()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('retains a failed validation and never saves a partial company', async () => {
+    const validate = vi.fn<NonNullable<TeamSettingsProps['validateWorkflow']>>().mockResolvedValue('Invalid workflow data')
+    const { save } = setupSettings(modelGroups, { validateWorkflow: validate })
+    fireEvent.click(screen.getByRole('tab', { name: 'Case library' }))
+    fireEvent.click(within(screen.getByRole('article', { name: 'Customer support' })).getByRole('button', { name: 'Configure case' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Model for selected new employees' })).getByRole('button', { name: 'Model B' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply model' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Preview changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save to company' }))
+    await waitFor(() => { expect(screen.getByText(/The workflow could not be validated\. Invalid workflow data/u)).toBeTruthy() })
+    expect(save).not.toHaveBeenCalled()
+    expect(validate).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: en['examples.back'] }))
+    expect(screen.getByRole('button', { name: 'Preview changes' })).toBeTruthy()
+  })
+})
 
 const rootId = 'root-session' as SessionId
 const childId = 'child-session' as SessionId
@@ -69,6 +326,12 @@ const setupSettings = (groups = modelGroups, overrides: Partial<TeamSettingsProp
   return { ...render(<TeamSettings {...props} />), save, props }
 }
 
+const setupDepartmentSettings = (...args: Parameters<typeof setupSettings>) => {
+  const result = setupSettings(...args)
+  fireEvent.click(screen.getByRole('tab', { name: 'Departments' }))
+  return result
+}
+
 const setup = (overrides: Partial<TeamWorkspaceProps> = {}) => {
   const decide = vi.fn<TeamWorkspaceProps['decide']>().mockResolvedValue(null)
   const openSession = vi.fn<TeamWorkspaceProps['openSession']>()
@@ -103,6 +366,562 @@ const activityScrollGeometry = (height: number, viewport: number) => {
 }
 
 describe('Team activity rendering', () => {
+  it('keeps returned workflow resumption blocked by its unfinished assignments in the Team view', () => {
+    const taskId = '20' as NonNullable<NonNullable<TeamWorkspaceProps['recovery']>['board']>['tasks'][number]['id']
+    const start = vi.fn().mockResolvedValue(null)
+    const { props, rerender } = setup({ workflowCommands: { start }, team: { enabled: true, revision: 8, members: [member],
+      workflow: { id: 'returned' as TeamWorkflowInstanceId, status: 'returned', attempt: 2, data: {},
+        template: { id: 'delivery', version: 1, name: 'Delivery', xml: '<definitions />' }, graph: { nodes: [], edges: [] }, nodes: [] },
+      workflowAssignments: [{ memberId: member.id, sessionId: childId, taskId, attempt: 1 }] },
+    recovery: { board: { enabled: true, tasks: [{ id: taskId, revision: 4, subject: 'Implement report', description: 'Keep evidence',
+      status: 'in_progress', ownerId: childId, blockedBy: [], writeScopes: [], ready: true, writeScopeWarnings: [] }] },
+    members: [], managerModel: model, catalog: { status: 'idle', value: null, error: null } } })
+    expect(screen.getByText('Task 20 · Implement report')).toBeTruthy()
+    const resume = screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm and resume' })
+    expect(resume.disabled).toBe(true)
+    fireEvent.click(resume)
+    expect(start).not.toHaveBeenCalled()
+    rerender(<TeamWorkspace {...props} recovery={{ ...props.recovery!, board: { enabled: true, tasks: [] } }} />)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm and resume' }).disabled).toBe(false)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('groups employees by their saved departments and shows only the manager on the Agents tab', () => {
+    const finance = 'finance' as TeamDepartmentId
+    const operations = 'operations' as TeamDepartmentId
+    setupSettings(modelGroups, { settings: {
+      status: 'ready', revision: 1, writable: true, base: null, user: null,
+      value: { enabled: true, manager: { name: 'Morgan' }, members: [
+        { ...member, departmentId: finance },
+        { ...member, id: 'other' as TeamMemberId, name: 'Disabled employee', departmentId: operations, enabled: false },
+        { ...member, id: 'legacy' as TeamMemberId, name: 'Unassigned employee' },
+      ], departments: [
+        { id: finance, name: 'Finance', responsibilities: 'Reconcile invoices.', leaderMemberId: member.id },
+        { id: operations, name: 'Operations', responsibilities: 'Receive deliveries.' },
+      ] },
+    } })
+    const agents = within(screen.getByRole('tabpanel', { name: 'Agents' }))
+    expect(agents.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Morgan')
+    expect(agents.queryByText(name)).toBeNull()
+    expect(agents.queryByRole('button', { name: 'Add member' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Departments' }))
+    const financeGroup = within(screen.getByRole('region', { name: 'Finance' }))
+    expect(financeGroup.getByRole('heading', { name })).toBeTruthy()
+    expect(financeGroup.getByText('Department lead', { exact: true })).toBeTruthy()
+    const operationsGroup = within(screen.getByRole('region', { name: 'Operations' }))
+    expect(operationsGroup.getByText('Disabled employee')).toBeTruthy()
+    expect(operationsGroup.getByText('Disabled', { exact: true })).toBeTruthy()
+    const unassigned = within(screen.getByRole('region', { name: 'Unassigned' }))
+    expect(unassigned.getByRole('button', { name: 'Edit Unassigned employee' })).toBeTruthy()
+    fireEvent.click(financeGroup.getByRole('button', { name: 'Add member' }))
+    const editor = within(screen.getByRole('dialog', { name: 'Add agent' }))
+    expect(editor.getByRole<HTMLSelectElement>('combobox', { name: 'Department' }).value).toBe(finance)
+  })
+
+  it('saves the general manager identity and instructions together', async () => {
+    const { save } = setupSettings()
+    const editor = within(screen.getByRole('form', { name: 'Edit general manager' }))
+    expect(screen.queryByRole('button', { name: 'Edit general manager' })).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(editor.queryByRole('button', { name: 'Model B' })).toBeNull()
+    expect(editor.getByRole<HTMLTextAreaElement>('textbox', { name: 'Management instructions' }).maxLength).toBe(16384)
+    fireEvent.change(editor.getByLabelText('Name'), { target: { value: '  Morgan  ' } })
+    fireEvent.change(editor.getByLabelText('Management instructions'), { target: { value: 'Coordinate the budget review.' } })
+    fireEvent.click(editor.getByRole('button', { name: 'Save general manager' }))
+    await waitFor(() =>{  expect(save).toHaveBeenCalledWith(1, {
+      enabled: false, members: [member], manager: { name: 'Morgan', instructions: 'Coordinate the budget review.' },
+    }) })
+  })
+
+  it('retains failed inline manager edits for retry', async () => {
+    const save = vi.fn<TeamSettingsProps['save']>().mockResolvedValueOnce('failed').mockResolvedValue('saved')
+    setupSettings(modelGroups, { save })
+    const editor = within(screen.getByRole('form', { name: 'Edit general manager' }))
+    fireEvent.change(editor.getByLabelText('Name'), { target: { value: 'Morgan' } })
+    fireEvent.click(editor.getByRole('button', { name: 'Save general manager' }))
+    await waitFor(() => { expect(editor.getByRole('alert').textContent).toContain('Could not save') })
+    expect(editor.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Morgan')
+    fireEvent.click(editor.getByRole('button', { name: 'Save general manager' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledTimes(2) })
+    expect(save.mock.calls[1]?.[0]).toBe(1)
+  })
+
+  it('keeps dirty manager edits on revision changes until they are cancelled', () => {
+    const { props, rerender, save } = setupSettings()
+    const editor = within(screen.getByRole('form', { name: 'Edit general manager' }))
+    fireEvent.change(editor.getByLabelText('Name'), { target: { value: 'Unsaved manager' } })
+    const settings = { ...props.settings, revision: 2, value: { ...props.settings.value!, manager: { name: 'Latest manager' } } }
+    rerender(<TeamSettings {...props} settings={settings} />)
+    expect(editor.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Unsaved manager')
+    expect(editor.getByRole('alert')).toBeTruthy()
+    expect(editor.getByRole<HTMLButtonElement>('button', { name: 'Save general manager' }).disabled).toBe(true)
+    fireEvent.click(editor.getByRole('button', { name: 'Save general manager' }))
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.click(editor.getByRole('button', { name: 'Cancel' }))
+    expect(editor.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Latest manager')
+    expect(editor.queryByRole('alert')).toBeNull()
+  })
+
+  it('uses current manager defaults for clean forms and keeps read-only settings unsavable', () => {
+    const { props, rerender } = setupSettings()
+    const settings = { ...props.settings, revision: 2, writable: false,
+      value: { ...props.settings.value!, manager: { name: 'Latest manager', instructions: 'Read only.' } } }
+    rerender(<TeamSettings {...props} settings={settings} />)
+    const editor = within(screen.getByRole('form', { name: 'Edit general manager' }))
+    expect(editor.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Latest manager')
+    expect(editor.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).readOnly).toBe(true)
+    expect(editor.getByRole<HTMLButtonElement>('button', { name: 'Save general manager' }).disabled).toBe(true)
+  })
+
+  it('requires reassignment before disabling, moving, or deleting a department lead', () => {
+    const id = 'finance' as TeamDepartmentId
+    setupDepartmentSettings(modelGroups, {
+      settings: {
+        status: 'ready', revision: 1, writable: true, base: null, user: null,
+        value: { enabled: true, members: [{ ...member, departmentId: id }],
+          departments: [{ id, name: 'Finance', responsibilities: 'Reconcile accounts.', leaderMemberId: member.id }] },
+      },
+    })
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: `Delete ${name}` }).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
+    const editor = within(screen.getByRole('dialog'))
+    expect(editor.getByRole<HTMLSelectElement>('combobox', { name: 'Department' }).disabled).toBe(true)
+    expect(editor.getByRole<HTMLButtonElement>('switch', { name: 'Agent enabled' }).disabled).toBe(true)
+  })
+
+  it('shows recorded evidence and returns an approval against its displayed workflow attempt', async () => {
+    const instanceId = 'work-instance' as TeamWorkflowInstanceId
+    const decide = vi.fn<(request: DecideTeamWorkflowNode) => Promise<null>>().mockResolvedValue(null)
+    setup({
+      team: { enabled: true, revision: 15, members: [member], workflow: {
+        id: instanceId, template: { id: 'finance', name: 'Month-end review', version: 4, xml: '<bpmn:definitions />' },
+        status: 'running', attempt: 2, data: {},
+        graph: {
+          nodes: [{ id: 'Prepare', name: 'Prepare report', kind: 'agent', deliverables: ['Closing report'] },
+            { id: 'Approve', name: 'Confirm report', kind: 'approval' }],
+          edges: [{ id: 'Next', from: 'Prepare', to: 'Approve' }],
+        },
+        nodes: [{ nodeId: 'Prepare', status: 'completed', evidence: '**Balance** verified against 34 invoices.' },
+          { nodeId: 'Approve', status: 'ready' }],
+      } },
+      workflowCommands: { decide },
+    })
+    expect(screen.getByText('Closing report')).toBeTruthy()
+    const review = screen.getByText('Confirm report').closest('li')!
+    fireEvent.click(within(review).getByText('Prepare report evidence'))
+    expect(within(review).getByText('Balance')).toBeTruthy()
+    fireEvent.click(within(review).getByRole('button', { name: 'Request rework' }))
+    fireEvent.change(within(review).getByLabelText('Activity to redo'), { target: { value: 'Prepare' } })
+    fireEvent.change(within(review).getByLabelText('Requested changes'), { target: { value: 'Include reconciliation.' } })
+    fireEvent.click(within(review).getByRole('button', { name: 'Send for rework' }))
+    await waitFor(() =>{  expect(decide).toHaveBeenCalledWith({
+      expectedRevision: 15, instanceId, attempt: 2, nodeId: 'Approve',
+      decision: 'return', reworkNodeId: 'Prepare', feedback: 'Include reconciliation.',
+    }) })
+  })
+
+  it('allows returning the first approval to a completed start event', async () => {
+    const instanceId = 'initial-approval-instance' as TeamWorkflowInstanceId
+    const decide = vi.fn<(request: DecideTeamWorkflowNode) => Promise<null>>().mockResolvedValue(null)
+    setup({
+      team: { enabled: true, revision: 9, members: [member], workflow: {
+        id: instanceId, template: { id: 'initial-approval', name: 'Review scope', version: 1, xml: '<bpmn:definitions />' },
+        status: 'running', attempt: 1, data: {},
+        graph: {
+          nodes: [{ id: 'Begin', name: 'Start', kind: 'start' }, { id: 'Approve', name: 'Confirm scope', kind: 'approval' }],
+          edges: [{ id: 'Next', from: 'Begin', to: 'Approve' }],
+        },
+        nodes: [{ nodeId: 'Begin', status: 'completed' }, { nodeId: 'Approve', status: 'ready' }],
+      } },
+      workflowCommands: { decide },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Request rework' }))
+    fireEvent.change(screen.getByLabelText('Activity to redo'), { target: { value: 'Begin' } })
+    fireEvent.change(screen.getByLabelText('Requested changes'), { target: { value: 'Revise the scope.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send for rework' }))
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith({
+        expectedRevision: 9, instanceId, nodeId: 'Approve', attempt: 1,
+        decision: 'return', feedback: 'Revise the scope.', reworkNodeId: 'Begin',
+      })
+    })
+  })
+
+  it('shows the proposed workflow in Chat and removes the full plan once it starts', async () => {
+    const start = vi.fn<NonNullable<NonNullable<TeamWorkspaceProps['workflowCommands']>['start']>>().mockResolvedValue(null)
+    const workflow: NonNullable<TeamWorkspaceProps['team']['workflow']> = {
+      id: 'proposed-instance' as TeamWorkflowInstanceId, status: 'proposed', attempt: 0, data: {},
+      template: { id: 'closing', name: 'Close the books', version: 2, xml: '<bpmn:definitions />' },
+      graph: { nodes: [{ id: 'Work', name: 'Prepare closing report', kind: 'agent' }], edges: [] },
+      nodes: [{ nodeId: 'Work', status: 'waiting' }],
+    }
+    const props: TeamChatContentProps = {
+      rootId, team: { enabled: true, revision: 8, members: [member], workflow }, workflowCommands: { start },
+      activity: { phase: 'ready', entries: [], hasMore: false, loadingOlder: false },
+      decide: vi.fn().mockResolvedValue(null), openSession: () => {}, retry: () => {}, loadOlder: () => {},
+      dialogue: false, t: makeTranslate(en, commonEn),
+    }
+    const { rerender } = render(<TeamChatContent {...props} />)
+    expect(screen.getByText('Prepare closing report')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Start workflow' }))
+    await waitFor(() => { expect(start).toHaveBeenCalledExactlyOnceWith({ expectedRevision: 8, instanceId: workflow.id }) })
+    for (const status of ['running', 'returned', 'completed'] as const) {
+      rerender(<TeamChatContent {...props} team={{ ...props.team, workflow: { ...workflow, status } }} />)
+      expect(screen.queryByText('Prepare closing report')).toBeNull()
+      expect(screen.queryByText('Close the books')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Workflow diagram' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Confirm and resume' })).toBeNull()
+    }
+  })
+
+  it('offers the existing template picker before a workflow is proposed', async () => {
+    const propose = vi.fn<NonNullable<NonNullable<TeamWorkspaceProps['workflowCommands']>['propose']>>().mockResolvedValue(null)
+    const template = { id: 'closing', name: 'Close the books', version: 2, xml: '<bpmn:definitions />' }
+    const props: TeamChatContentProps = {
+      rootId, team: { enabled: true, revision: 8, members: [member], templates: [template] }, workflowCommands: { propose },
+      activity: { phase: 'ready', entries: [], hasMore: false, loadingOlder: false },
+      decide: vi.fn().mockResolvedValue(null), openSession: () => {}, retry: () => {}, loadOlder: () => {},
+      dialogue: false, t: makeTranslate(en, commonEn),
+    }
+    const { rerender } = render(<TeamChatContent {...props} />)
+    fireEvent.change(screen.getByLabelText('Workflow template'), { target: { value: template.id } })
+    fireEvent.click(screen.getByRole('button', { name: 'Propose template' }))
+    await waitFor(() => { expect(propose).toHaveBeenCalledExactlyOnceWith({ expectedRevision: 8, template }) })
+    rerender(<TeamChatContent {...props} workflowCommands={{}} />)
+    expect(screen.queryByLabelText('Workflow template')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Propose template' })).toBeNull()
+  })
+
+  it('keeps only ready human confirmation nodes in Chat with their recorded evidence', async () => {
+    const decide = vi.fn<(request: DecideTeamWorkflowNode) => Promise<null>>().mockResolvedValue(null)
+    const instanceId = 'approval-instance' as TeamWorkflowInstanceId
+    const props: TeamChatContentProps = {
+      rootId, team: { enabled: true, revision: 11, members: [member], workflow: {
+        id: instanceId, status: 'running', attempt: 3, data: {},
+        template: { id: 'closing', name: 'Close the books', version: 2, xml: '<bpmn:definitions />' },
+        graph: { nodes: [{ id: 'Work', name: 'Prepare closing report', kind: 'agent' },
+          { id: 'Approve', name: 'Confirm closing report', kind: 'approval' },
+          { id: 'Later', name: 'Publish accounts', kind: 'agent' }],
+        edges: [{ id: 'Next', from: 'Work', to: 'Approve' }, { id: 'Publish', from: 'Approve', to: 'Later' }] },
+        nodes: [{ nodeId: 'Work', status: 'completed', evidence: '**Balanced** against 22 invoices.' },
+          { nodeId: 'Approve', status: 'ready' }, { nodeId: 'Later', status: 'waiting' }],
+      } }, workflowCommands: { decide }, activity: { phase: 'ready', entries: [], hasMore: false, loadingOlder: false },
+      decide: vi.fn().mockResolvedValue(null), openSession: () => {}, retry: () => {}, loadOlder: () => {},
+      dialogue: false, t: makeTranslate(en, commonEn),
+    }
+    const { rerender } = render(<TeamChatContent {...props} />)
+    expect(screen.queryByText('Prepare closing report')).toBeNull()
+    expect(screen.queryByText('Publish accounts')).toBeNull()
+    fireEvent.click(screen.getByText('Prepare closing report evidence'))
+    expect(screen.getByText('Balanced')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Approve activity' }))
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledExactlyOnceWith({ expectedRevision: 11, instanceId, attempt: 3, nodeId: 'Approve', decision: 'approve' })
+    })
+    rerender(<TeamChatContent {...props} workflowCommands={{}} />)
+    expect(screen.getByText('Confirm closing report')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Approve activity' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Request rework' })).toBeNull()
+  })
+
+  it.each([
+    { reviewRequired: false, evidence: 'Task output', reviewTasks: [{ taskId: 'proof' as NonNullable<TeamWorkflowNodeState['reviewTasks']>[number]['taskId'], revision: 1 }] },
+    { reviewRequired: true, evidence: 'Task output' },
+    { reviewRequired: true, reviewTasks: [{ taskId: 'proof' as NonNullable<TeamWorkflowNodeState['reviewTasks']>[number]['taskId'], revision: 1 }] },
+  ])('does not offer a task confirmation without its required review evidence: %j', ({ reviewRequired, ...state }) => {
+    render(<TeamChatContent rootId={rootId} team={{ enabled: true, revision: 12, members: [member], workflow: {
+      id: 'working-instance' as TeamWorkflowInstanceId, status: 'running', attempt: 2, data: {},
+      template: { id: 'work', name: 'Reconcile accounts', version: 1, xml: '<bpmn:definitions />' },
+      graph: { nodes: [{ id: 'Work', name: 'Prepare closing report', kind: 'agent', reviewRequired }], edges: [] },
+      nodes: [{ nodeId: 'Work', status: 'ready', ...state }],
+    } }} workflowCommands={{ decide: vi.fn().mockResolvedValue(null) }}
+    activity={{ phase: 'ready', entries: [], hasMore: false, loadingOlder: false }}
+    decide={vi.fn().mockResolvedValue(null)} openSession={() => {}} retry={() => {}} loadOlder={() => {}}
+    dialogue={false} t={makeTranslate(en, commonEn)} />)
+    expect(screen.queryByRole('button', { name: 'Confirm completion' })).toBeNull()
+    expect(screen.queryByText('Prepare closing report')).toBeNull()
+  })
+
+  it('lets the user confirm a completed task from the main chat', async () => {
+    const instanceId = 'proof-instance' as TeamWorkflowInstanceId
+    const decide = vi.fn<(request: DecideTeamWorkflowNode) => Promise<null>>().mockResolvedValue(null)
+    render(<TeamChatContent rootId={rootId} team={{ enabled: true, revision: 12, members: [member], workflow: {
+      id: instanceId, status: 'running', attempt: 2, data: {},
+      template: { id: 'review-work', name: 'Review invoices', version: 1, xml: '<bpmn:definitions />' },
+      graph: { nodes: [{ id: 'Work', name: 'Reconcile invoices', kind: 'agent', reviewRequired: true }], edges: [] },
+      nodes: [{ nodeId: 'Work', status: 'ready', evidence: '**Verified 22 invoices.**',
+        reviewTasks: [{ taskId: 'reconcile-invoices' as NonNullable<TeamWorkflowNodeState['reviewTasks']>[number]['taskId'], revision: 3 }] }],
+    } }} workflowCommands={{ decide }} activity={{ phase: 'ready', entries: [], hasMore: false, loadingOlder: false }}
+    decide={vi.fn().mockResolvedValue(null)} openSession={() => {}} retry={() => {}} loadOlder={() => {}}
+    t={makeTranslate(en, commonEn)} />)
+    expect(screen.getByText('Verified 22 invoices.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm completion' }))
+    await waitFor(() => {
+      expect(decide).toHaveBeenCalledWith({ expectedRevision: 12, instanceId, attempt: 2, nodeId: 'Work', decision: 'approve' })
+    })
+  })
+
+  it.each(['finance-reconciliation', 'prototype'])('previews and approves a scoped %s delivery in Chat', async (kind) => {
+    const decide = vi.fn<TeamWorkspaceProps['decide']>().mockResolvedValue(null)
+    const title = 'Invoice-to-payment reconciliation'
+    const html = `<svg viewBox="0 0 180 28" role="img" aria-label="Invoice payment relationship">
+      <defs><marker id="many" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+        <path d="M0 4L8 0M0 4L8 8" /></marker></defs>
+      <text x="0" y="16">Invoice PK</text><text x="110" y="16">Payment FK</text>
+      <path d="M58 16H102" marker-end="url(#many)" />
+    </svg><script>window.previewLoaded = true</script>`
+    const runtime = await SlotTestRuntime.create()
+    onTestFinished(() => runtime.dispose())
+    const locale = new LocaleRuntime(runtime.ctx)
+    runtime.ctx.provide('locale', locale)
+    locale.register('common', { en: commonEn, zh: commonZh })
+    locale.register('documentHtml', { en: htmlEn, zh: htmlZh })
+    locale.setLocale('en')
+    runtime.slots.installLocale(locale)
+    runtime.slots.registerFactory({
+      name: 'document.html.inline', scope: 'root', locale: 'documentHtml',
+      inject: () => ({ hooks: { interactivePreview: { getSnapshot: () => true, subscribe: () => () => {} } } }),
+    }, HtmlInline)
+    await runtime.root.declare({}, ({ renderFactorySlot }) => (
+      <TeamChatContent rootId={rootId} team={{ enabled: true, revision: 6, members: [member], review: {
+        revision: 4, status: 'pending', content: 'Check this month’s invoices',
+        scope: { label: 'Finance review', reason: 'The report covers unpaid invoices.' },
+        artifacts: [{ kind, memberId: member.id, title, html }],
+      } }} activity={{ phase: 'ready', entries: [], hasMore: false, loadingOlder: false }} decide={decide} canDecide
+      openSession={() => {}} retry={() => {}} loadOlder={() => {}} t={makeTranslate(en, commonEn)} renderFactorySlot={renderFactorySlot} />
+    ))
+    runtime.renderRoot()
+
+    expect(screen.getByText('Finance review')).toBeTruthy()
+    expect(screen.getByText('The report covers unpaid invoices.')).toBeTruthy()
+    const figure = screen.getByRole('figure')
+    expect(within(figure).getByRole('heading', { name: title })).toBeTruthy()
+    expect(within(figure).getByText(name)).toBeTruthy()
+    expect(within(figure).queryByText('HTML prototype')).toBeNull()
+    fireEvent.click(within(figure).getByRole('button', { name: 'Expand preview' }))
+    const dialog = screen.getByRole('dialog', { name: title })
+    for (const frame of [within(figure).getByTitle(title), within(dialog).getByTitle(title)]) {
+      expect(frame.getAttribute('sandbox')).toBe('')
+      const document = new DOMParser().parseFromString(frame.getAttribute('srcdoc') ?? '', 'text/html')
+      expect([...document.querySelectorAll('svg text')].map(node => node.textContent)).toEqual(['Invoice PK', 'Payment FK'])
+      expect(document.querySelector('path[marker-end="url(#many)"]')).not.toBeNull()
+      expect(document.querySelector('marker#many path')).not.toBeNull()
+      expect(document.querySelector('script')).toBeNull()
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delivery' }))
+    await waitFor(() => { expect(decide).toHaveBeenCalledExactlyOnceWith(6, 4, 'approve') })
+  })
+
+  it.each(['review', 'activity', 'conversation'] as const)('renders a complete HTML fence as a static page in %s', async (region) => {
+    const html = '<!doctype html><html><head><style>h1 { color: blue; }</style></head><body><h1>Inventory prototype</h1><script>window.previewLoaded = true</script><img src="https://example.com/track.png"></body></html>'
+    const text = `Before preview\n\n\`\`\`html\n${html}\n\`\`\`\n\nAfter preview`
+    const activity: TeamActivityEntry = { kind: 'message', sourceSessionId: childId, seq: 1, time: 1000, text }
+    const runtime = await SlotTestRuntime.create()
+    onTestFinished(() => runtime.dispose())
+    const locale = new LocaleRuntime(runtime.ctx)
+    runtime.ctx.provide('locale', locale)
+    locale.register('common', { en: commonEn, zh: commonZh })
+    locale.register('documentHtml', { en: htmlEn, zh: htmlZh })
+    locale.setLocale('en')
+    runtime.slots.installLocale(locale)
+    runtime.slots.registerFactory({
+      name: 'document.html.inline', scope: 'root', locale: 'documentHtml',
+      inject: () => ({ hooks: { interactivePreview: { getSnapshot: () => false, subscribe: () => () => {} } } }),
+    }, HtmlInline)
+    await runtime.root.declare({}, ({ renderFactorySlot }) => {
+      const props: TeamWorkspaceProps = {
+        rootId, team: { enabled: true, revision: 3, members: [member], ...region === 'review' ? {
+          review: { revision: 2, stage: 'prototype', status: 'pending', content: text },
+        } : {} },
+        members: [{ config: { ...member, sessionId: childId, started: true }, modelLabel: 'Model A', state: 'idle', unavailable: false }],
+        activity: { phase: 'ready', entries: region === 'review' ? [] : [activity], hasMore: false, loadingOlder: false },
+        decide: async () => null, openSession: () => {}, retry: () => {}, loadOlder: () => {},
+        renderFactorySlot, t: makeTranslate(en, commonEn),
+      }
+      return region === 'conversation'
+        ? <Activity {...props} conversation />
+        : <TeamWorkspace {...props} />
+    })
+    runtime.renderRoot()
+
+    expect(screen.getByText('Before preview')).toBeTruthy()
+    expect(screen.getByText('After preview')).toBeTruthy()
+    const frame = screen.getByTitle('HTML prototype')
+    expect(frame.getAttribute('sandbox')).toBe('')
+    const document = new DOMParser().parseFromString(frame.getAttribute('srcdoc') ?? '', 'text/html')
+    expect(document.querySelector('h1')?.textContent).toBe('Inventory prototype')
+    expect(document.querySelector('script')).toBeNull()
+    expect(document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toContain('img-src data:')
+    const source = screen.getByText('View source').closest('details')!
+    expect(source.open).toBe(false)
+    expect(source.textContent).toContain(html)
+    fireEvent.click(screen.getByRole('button', { name: 'Expand preview' }))
+    const dialog = screen.getByRole('dialog', { name: 'HTML prototype' })
+    expect(within(dialog).getByTitle('HTML prototype').getAttribute('sandbox')).toBe('')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it.each([
+    ['html', '<html><body>Still being written'],
+    ['html', '<div>HTML example fragment</div>'],
+    ['typescript', '<html><body>String literal example</body></html>'],
+  ])('keeps a %s example without a complete HTML document as code', (language, code) => {
+    const preview = vi.fn<TeamWorkspaceProps['renderFactorySlot']>().mockReturnValue(null)
+    const { container } = setup({ renderFactorySlot: preview, team: { enabled: true, revision: 3, members: [member],
+      review: { revision: 2, status: 'pending', content: `\`\`\`${language}\n${code}\n\`\`\`` } } })
+    expect(container.querySelector('pre')?.textContent).toContain(code)
+    expect(preview.mock.calls.some(([key]) => key === 'document.html.inline')).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Expand preview' })).toBeNull()
+  })
+
+  it.each([
+    ['company root', true], ['company member', true], ['other child', false], ['unrelated root', false],
+    ['streaming member', false], ['team Markdown', true],
+  ] as const)('limits registered Chat HTML previews to recognized company conversations: %s', async (scene, previewed) => {
+    const html = '<!doctype html><html><body><h1>Member prototype</h1><script>window.previewLoaded = true</script></body></html>'
+    const text = `\`\`\`html\n${html}\n\`\`\``
+    const runtime = await SlotTestRuntime.create()
+    onTestFinished(() => runtime.dispose())
+    const locale = new LocaleRuntime(runtime.ctx)
+    runtime.ctx.provide('locale', locale)
+    locale.register('common', { en: commonEn, zh: commonZh })
+    locale.register('documentHtml', { en: htmlEn, zh: htmlZh })
+    locale.setLocale('en')
+    runtime.slots.installLocale(locale)
+    const settings = stubConfigForm<TeamProfileSettings>()
+    runtime.ctx.reflect.provide('configForms', { get: () => settings.scope, whileServed: () => () => {} })
+    runtime.ctx.reflect.provide('modelDirectories', { catalogSource: createSnapshotStore({ status: 'loading' }) })
+    runtime.ctx.reflect.provide('uiSubagent', { openConversationAside: vi.fn() })
+    runtime.ctx.reflect.provide('sidebarRight', { mounted: createSnapshotStore<SessionId | undefined>(rootId), openResource: vi.fn() })
+    runtime.ctx.reflect.provide('sidebarRightTabs', { register: () => () => {} })
+    runtime.remote.provideNamespaces({ teamWorkspace: {}, session: {}, subagents: {} })
+    const child = !scene.endsWith('root')
+    const sessionId = child ? childId : rootId
+    await runtime.sessions.add({ id: rootId })
+    await runtime.sessions.add({ id: childId, summary: { parentId: rootId }, snapshot: {
+      subagent: { address: { parentSessionId: rootId, childSessionId: childId, mode: 'continuable' } },
+    } })
+    if (scene !== 'unrelated root') {
+      const team = { enabled: true, revision: 3, members: [{ ...member, role: 'Accountant',
+        sessionId: scene === 'other child' ? 'different-child' as SessionId : childId }] }
+      await runtime.sessions.setProjection(rootId, 'teamWorkspace', team)
+      runtime.sessions.list.update((draft) => {
+        draft.projectionsBySession = { ...draft.projectionsBySession,
+          [rootId]: { state: 'ready', error: null, values: { teamWorkspace: team } } }
+      })
+    }
+    const reference = runtime.sessions.retain(sessionId, { source: 'mainView' })
+    onTestFinished(() => { reference.release() })
+    await runtime.mount(resources)
+    runtime.slots.registerFactory({
+      name: 'document.html.inline', scope: 'root', locale: 'documentHtml',
+      inject: () => ({ hooks: { interactivePreview: { getSnapshot: () => false, subscribe: () => () => {} } } }),
+    }, HtmlInline)
+    await runtime.root.declare({ 'conversation.chat.markdown.fence': { kind: 'hoc', scope: 'session' } },
+      ({ renderSlot, renderFactorySlot, SessionProvider }) => {
+        const labels = { code: { copyLabel: 'Copy', copiedLabel: 'Copied' }, footnotes: 'Footnotes' }
+        return <SessionProvider session={reference}><MarkdownDelegateProvider renderCode={fence => (
+          renderSlot('conversation.chat.markdown.fence', fence, { entryKey: fence.lang,
+            children: <FenceCodeBlock lang={fence.lang} code={fence.code} streaming={fence.streaming} labels={labels.code} /> })
+        )}>
+          {scene === 'team Markdown'
+            ? <TeamMarkdown text={text} t={makeTranslate(en, commonEn)} renderFactorySlot={renderFactorySlot} />
+            : <MarkdownText text={text} labels={labels} streaming={scene === 'streaming member'} />}
+        </MarkdownDelegateProvider></SessionProvider>
+      })
+    runtime.slots.register({ name: 'conversation.chat.markdown.fence', id: 'source', key: 'html' }, ({ children }) => children)
+    await runtime.mount(teamWorkspace)
+    const { container } = runtime.renderRoot()
+
+    expect(container.querySelectorAll('iframe[data-html-preview]')).toHaveLength(previewed ? 1 : 0)
+    if (!previewed) {
+      expect(container.querySelector('pre')?.textContent).toContain(html)
+      return
+    }
+    const frame = screen.getByTitle('HTML prototype')
+    expect(frame.getAttribute('sandbox')).toBe('')
+    const document = new DOMParser().parseFromString(frame.getAttribute('srcdoc') ?? '', 'text/html')
+    expect(document.querySelector('h1')?.textContent).toBe('Member prototype')
+    expect(document.querySelector('script')).toBeNull()
+    const source = screen.getByText('View source').closest('details')!
+    fireEvent.click(screen.getByText('View source'))
+    expect(source.open).toBe(true)
+    expect(source.querySelector('pre')?.textContent).toContain(html)
+    expect(source.querySelector('iframe')).toBeNull()
+    expect(container.querySelectorAll('iframe[data-html-preview]')).toHaveLength(1)
+  })
+
+  it('preserves an inherited HTML fragment renderer when the company document preview does not apply', () => {
+    const fragment = '<div>HTML fragment</div>'
+    const { container } = render(<MarkdownDelegateProvider renderCode={() => <p>Inherited HTML fragment presentation</p>}>
+      <TeamMarkdown text={`\`\`\`html\n${fragment}\n\`\`\``} t={makeTranslate(en, commonEn)} renderFactorySlot={() => null} />
+    </MarkdownDelegateProvider>)
+    expect(screen.getByText('Inherited HTML fragment presentation')).toBeTruthy()
+    expect(container.querySelector('pre')).toBeNull()
+    expect(container.querySelector('iframe')).toBeNull()
+  })
+
+  it.each([false, true])('honors the accepted interactive-preview preference (%s) for script-built pages', async (accepted) => {
+    const html = '<!doctype html><html><body><div id="root"></div><script>document.querySelector("#root").textContent="Script-built prototype"</script></body></html>'
+    const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
+    const create = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:https://preview.invalid/team-prototype')
+    const revoke = vi.fn<(url: string) => void>()
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke })
+    onTestFinished(() => {
+      if (createDescriptor === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
+      else Object.defineProperty(URL, 'createObjectURL', createDescriptor)
+      if (revokeDescriptor === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
+      else Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor)
+    })
+    const runtime = await SlotTestRuntime.create()
+    onTestFinished(() => runtime.dispose())
+    const locale = new LocaleRuntime(runtime.ctx)
+    runtime.ctx.provide('locale', locale)
+    locale.register('common', { en: commonEn, zh: commonZh })
+    locale.register('documentHtml', { en: htmlEn, zh: htmlZh })
+    locale.setLocale('en')
+    runtime.slots.installLocale(locale)
+    runtime.slots.registerFactory({
+      name: 'document.html.inline', scope: 'root', locale: 'documentHtml',
+      inject: () => ({ hooks: { interactivePreview: { getSnapshot: () => accepted, subscribe: () => () => {} } } }),
+    }, HtmlInline)
+    await runtime.root.declare({}, ({ renderFactorySlot }) => (
+      <TeamMarkdown text={`\`\`\`html\n${html}\n\`\`\``} t={makeTranslate(en, commonEn)} renderFactorySlot={renderFactorySlot} />
+    ))
+    runtime.renderRoot()
+
+    const frame = await screen.findByTitle('HTML prototype')
+    expect(frame.getAttribute('sandbox')).toBe(accepted ? 'allow-scripts' : '')
+    expect(screen.getByText('Interactive pages follow Settings → General → Chat experience → Show coding view.')).toBeTruthy()
+    if (!accepted) {
+      expect(screen.getByRole('status').textContent).toContain('Static preview · Coding Tools is off')
+      expect(create).not.toHaveBeenCalled()
+      expect(frame.getAttribute('srcdoc')).not.toContain('<script')
+      return
+    }
+    expect(frame.getAttribute('src')).toBe('blob:https://preview.invalid/team-prototype')
+    expect(frame.getAttribute('srcdoc')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    const blob = create.mock.calls[0]![0]
+    const bootstrap = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result === 'string') resolve(reader.result)
+        else reject(new Error('Expected text prototype preview'))
+      }
+      reader.onerror = () => { reject(reader.error ?? new Error('Could not read prototype preview')) }
+      reader.readAsText(blob)
+    })
+    const payload = bootstrap.match(/text\("([A-Za-z0-9+/=]+)"\)/)?.[1]
+    expect(payload).toBeDefined()
+    const decoded = new TextDecoder().decode(Uint8Array.from(atob(payload!), character => character.charCodeAt(0)))
+    expect(JSON.parse(decoded)).toEqual({ html, assets: [] })
+  })
+
   it.each([
     { enabled: false },
     { enabled: true, failure: 'Invalid delivery state' },
@@ -227,6 +1046,46 @@ describe('Team activity rendering', () => {
     expect(screen.getByText(/Final acceptance criteria/)).toBeTruthy()
   })
 
+  it.each(['approved', 'changes-requested'] as const)('removes %s requirements from Chat while keeping settled details available', (status) => {
+    const review = { revision: 2, content: 'Settled requirements', status }
+    const props: TeamChatContentProps = {
+      rootId, team: { enabled: true, revision: 4, members: [member], review },
+      activity: { phase: 'ready', entries: [], hasMore: false, loadingOlder: false },
+      decide: vi.fn().mockResolvedValue(null), canDecide: true, openSession: () => {}, retry: () => {}, loadOlder: () => {},
+      dialogue: false, t: makeTranslate(en, commonEn),
+    }
+    const { rerender } = render(<TeamChatContent {...props} team={{ ...props.team, review: { ...review, status: 'pending' } }} />)
+    expect(screen.getByText('Settled requirements')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Confirm requirements' })).toBeTruthy()
+    rerender(<TeamChatContent {...props} />)
+    expect(screen.queryByText('Settled requirements')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm requirements' })).toBeNull()
+    rerender(<DeliveryReviews team={props.team} decide={props.decide} canDecide={false} t={props.t} mode="settled" />)
+    expect(screen.getByText('Settled requirements')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Confirm requirements' })).toBeNull()
+  })
+
+  it('keeps approved baselines out of Chat while a later review remains pending', () => {
+    const architecture = { stage: 'architecture' as const, revision: 2, status: 'approved' as const, content: 'Approved architecture' }
+    const prototype = { stage: 'prototype' as const, revision: 4, status: 'approved' as const, content: 'Approved prototype' }
+    const props: TeamChatContentProps = {
+      rootId, team: { enabled: true, revision: 6, members: [member], delivery: { version: 1, round: 3, architecture, prototype },
+        review: { stage: 'acceptance', revision: 6, status: 'pending', content: 'Delivery ready' } },
+      activity: { phase: 'ready', entries: [], hasMore: false, loadingOlder: false },
+      decide: vi.fn().mockResolvedValue(null), canDecide: true, openSession: () => {}, retry: () => {}, loadOlder: () => {},
+      dialogue: false, t: makeTranslate(en, commonEn),
+    }
+    const { rerender } = render(<TeamChatContent {...props} />)
+    expect(screen.queryByText('Approved architecture')).toBeNull()
+    expect(screen.queryByText('Approved prototype')).toBeNull()
+    expect(screen.getByText('Delivery ready')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Confirm delivery' })).toBeTruthy()
+    rerender(<DeliveryReviews team={props.team} decide={props.decide} canDecide={false} t={props.t} mode="settled" />)
+    expect(screen.getByText('Approved architecture')).toBeTruthy()
+    expect(screen.getByText('Approved prototype')).toBeTruthy()
+    expect(screen.queryByText('Delivery ready')).toBeNull()
+  })
+
   it('submits requested changes from main Chat against the displayed proposal revision', async () => {
     const decide = vi.fn<TeamWorkspaceProps['decide']>().mockResolvedValue(null)
     render(<TeamChatContent rootId={rootId} team={{ enabled: true, revision: 5, members: [member],
@@ -275,25 +1134,28 @@ describe('Team activity rendering', () => {
     expect(entries[0]?.seq).toBe(8)
   })
 
-  it('keeps each root turn’s member dialogue in its own time interval with shared-scroll pagination', () => {
+  it('keeps member dialogue in half-open message intervals with pagination only at the first interval', () => {
     const loadOlder = vi.fn()
     const retry = vi.fn()
     const props = { rootId, members: [{ config: { ...member, sessionId: childId, started: true } }], conversation: true,
       activity: { phase: 'error' as const, error: 'Disconnected', entries: [
-        { sourceSessionId: childId, seq: 3, time: 5_000, kind: 'message' as const, text: 'Later turn dialogue' },
-        { sourceSessionId: childId, seq: 2, time: 3_000, kind: 'message' as const, text: 'First turn dialogue' },
+        { sourceSessionId: childId, seq: 4, time: 7_000, kind: 'message' as const, text: 'After the root reply' },
+        { sourceSessionId: childId, seq: 3, time: 5_000, kind: 'message' as const, text: 'At the root reply time' },
+        { sourceSessionId: childId, seq: 2, time: 3_000, kind: 'message' as const, text: 'Before the root reply' },
       ], hasMore: true, loadingOlder: false }, openSession: () => {}, loadOlder, retry, t: makeTranslate(en, commonEn) }
     const { container, rerender } = render(<Activity {...props} window={{ first: true, from: 1_000, until: 5_000 }} />)
-    expect(screen.getByText('First turn dialogue')).toBeTruthy()
-    expect(screen.queryByText('Later turn dialogue')).toBeNull()
+    expect(screen.getByText('Before the root reply')).toBeTruthy()
+    expect(screen.queryByText('At the root reply time')).toBeNull()
+    expect(screen.queryByText('After the root reply')).toBeNull()
     expect(container.querySelector('[data-team-activity-scroll]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Load older activity' }))
     expect(loadOlder).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(retry).toHaveBeenCalledOnce()
     rerender(<Activity {...props} window={{ first: false, from: 5_000 }} />)
-    expect(screen.getByText('Later turn dialogue')).toBeTruthy()
-    expect(screen.queryByText('First turn dialogue')).toBeNull()
+    expect(screen.getByText('At the root reply time')).toBeTruthy()
+    expect(screen.getByText('After the root reply')).toBeTruthy()
+    expect(screen.queryByText('Before the root reply')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Load older activity' })).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -343,7 +1205,7 @@ describe('Team activity rendering', () => {
     const rows = () => Array.from(container.querySelectorAll('[data-source-seq]'))
     expect(rows().map(row => row.getAttribute('data-source-seq'))).toEqual(['1', '2', '3'])
     expect(entries.map(entry => entry.seq)).toEqual([3, 2, 1])
-    expect(within(rows()[0]! as HTMLElement).getByText(`Coordinator → ${name}`)).toBeTruthy()
+    expect(within(rows()[0]! as HTMLElement).getByText(`General manager → ${name}`)).toBeTruthy()
     fireEvent.click(within(rows()[2]! as HTMLElement).getByRole('button', { name: 'Open source conversation' }))
     expect(openSession).toHaveBeenCalledExactlyOnceWith(childId)
     fireEvent.change(screen.getByRole('combobox', { name: 'Participant' }), { target: { value: childId } })
@@ -409,8 +1271,248 @@ describe('Team activity rendering', () => {
 })
 
 describe('Team workspace', () => {
+  const finance = { id: 'finance' as TeamDepartmentId, name: 'Finance', responsibilities: 'Reconcile accounts' }
+  const financeAgent = { ...member, departmentId: finance.id }
+  const payrollAgent = { ...member, id: 'payroll' as TeamMemberId, name: 'Blair', role: 'Payroll', model: alternative,
+    enabled: false, departmentId: finance.id }
+
+  it('keeps company policy separate from manager settings and retains a failed draft until cancelled', async () => {
+    const initial = { enabled: true, members: [member], manager: { instructions: 'Coordinate delivery.' } }
+    const { save, props, rerender } = setupSettings(modelGroups, {
+      settings: { status: 'ready', value: initial, revision: 4, writable: true, base: null, user: null },
+    })
+    save.mockResolvedValueOnce('failed')
+    const company = within(screen.getByRole('form', { name: 'Company policy' }))
+    const instructions = company.getByLabelText<HTMLTextAreaElement>('Company instructions')
+    fireEvent.change(instructions, { target: { value: '  Verify shared records.  ' } })
+    fireEvent.change(company.getByLabelText('Company knowledge and references'), { target: { value: 'Use the records register.' } })
+    fireEvent.click(company.getByRole('button', { name: 'Save company policy' }))
+    await waitFor(() => { expect(company.getByRole('alert').textContent).toContain('Could not save') })
+    expect(instructions.value).toBe('  Verify shared records.  ')
+    fireEvent.click(company.getByRole('button', { name: 'Save company policy' }))
+    await waitFor(() => { expect(save).toHaveBeenLastCalledWith(4, { ...initial,
+      company: { instructions: 'Verify shared records.', knowledge: 'Use the records register.' } }) })
+    await waitFor(() => { expect(company.getByRole<HTMLButtonElement>('button', { name: 'Save company policy' }).disabled).toBe(true) })
+    fireEvent.change(instructions, { target: { value: 'Draft only' } })
+    const latest = { ...initial, company: { instructions: 'Latest shared records policy.' } }
+    rerender(<TeamSettings {...props} settings={{ ...props.settings, revision: 5, value: latest }} />)
+    expect(instructions.value).toBe('Draft only')
+    expect(company.getByRole('alert').textContent).toContain('Settings changed')
+    expect(company.getByRole<HTMLButtonElement>('button', { name: 'Save company policy' }).disabled).toBe(true)
+    fireEvent.click(company.getByRole('button', { name: 'Cancel' }))
+    expect(instructions.value).toBe(latest.company.instructions)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('saves department guidance, references and credentials separately from its public roster entry', async () => {
+    const template = { id: 'reconcile', version: 7, name: 'Reconcile', xml: '<definitions />' }
+    const initial = { enabled: true, members: [financeAgent], departments: [finance], templates: [template] }
+    const { save } = setupDepartmentSettings(modelGroups, {
+      settings: { status: 'ready', value: initial, revision: 4, writable: true, base: null, user: null },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Finance' }))
+    const department = within(screen.getByRole('dialog', { name: 'Edit department' }))
+    fireEvent.click(department.getByRole('tab', { name: 'Guidance' }))
+    fireEvent.change(department.getByLabelText('Department instructions'), { target: { value: 'Review accruals.' } })
+    fireEvent.change(department.getByLabelText('Department knowledge and references'), { target: { value: 'Read the journal.' } })
+    fireEvent.change(department.getByLabelText('Acceptance criteria'), { target: { value: 'Account for differences.' } })
+    fireEvent.click(department.getByRole('checkbox', { name: /Reconcile.*7/ }))
+    fireEvent.click(department.getByRole('tab', { name: 'Resources' }))
+    fireEvent.click(department.getByRole('button', { name: 'Add MCP service' }))
+    const service = within(screen.getByRole('dialog', { name: 'Add MCP service' }))
+    fireEvent.click(service.getByRole('button', { name: 'HTTP' }))
+    fireEvent.change(service.getByRole('textbox', { name: /^Service name/ }), { target: { value: 'ledger' } })
+    fireEvent.change(service.getByLabelText('Service URL'), { target: { value: 'https://example.com/mcp' } })
+    fireEvent.change(service.getByLabelText('HTTP API key'), { target: { value: 'test-department-key' } })
+    fireEvent.click(service.getByRole('button', { name: 'Confirm' }))
+    fireEvent.click(department.getByRole('button', { name: 'Save department' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledOnce() })
+    const [revision, settings, keys] = save.mock.calls[0]!
+    expect(revision).toBe(4)
+    expect(settings.departments).toEqual([finance])
+    expect(settings.members).toEqual([financeAgent])
+    expect(settings.departmentProfiles).toEqual([{ departmentId: finance.id, instructions: 'Review accruals.',
+      knowledge: 'Read the journal.', acceptanceCriteria: 'Account for differences.',
+      workflows: [{ templateId: template.id, version: template.version }], capabilities: { skills: [], mcp: [expect.objectContaining({
+        name: 'ledger', headers: JSON.stringify({ Authorization: `Bearer \${credential:${keys?.[0]?.reference}}` }),
+      })] } }])
+    expect(keys?.[0]?.value).toBe('test-department-key')
+    expect(JSON.stringify(settings)).not.toContain('test-department-key')
+  })
+
+  it('previews inherited instructions and disabled personal overrides without saving flattened member settings', async () => {
+    const skill = { name: 'audit', enabled: true, description: 'Audit evidence',
+      files: { 'SKILL.md': btoa('---\nname: audit\ndescription: Audit evidence\n---\nReview evidence.\n') } }
+    const employee = { ...financeAgent, capabilities: { skills: [{ ...skill, enabled: false }], mcp: [] } }
+    const initial = { enabled: true, members: [employee], departments: [finance],
+      company: { instructions: 'Check shared records.' }, departmentProfiles: [{ departmentId: finance.id,
+        instructions: 'Review accruals.', capabilities: { skills: [skill], mcp: [] } }] }
+    const { save } = setupDepartmentSettings(modelGroups, {
+      settings: { status: 'ready', value: initial, revision: 5, writable: true, base: null, user: null },
+    })
+    fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Prompt' }))
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Instructions').value).toBe(member.instructions)
+    const effective = screen.getByLabelText<HTMLTextAreaElement>('Effective instructions').value
+    expect(effective).toMatch(/Check shared records\.[\s\S]*Review accruals\./u)
+    expect(effective).toContain(member.instructions)
+    const personal = screen.getByLabelText<HTMLTextAreaElement>('Instructions')
+    fireEvent.change(personal, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Resources' }))
+    const effectiveResources = within(screen.getByRole('region', { name: 'Effective resources' }))
+    expect(effectiveResources.getByText('Personal override of Finance')).toBeTruthy()
+    expect(effectiveResources.getByText('Disabled', { exact: true })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Prompt' }))
+    fireEvent.change(personal, { target: { value: member.instructions } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save member' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledExactlyOnceWith(5, initial) })
+  })
+
+  it('shows department resources for a blank employee draft before a model is selected', () => {
+    const inherited: MemberMcp = { name: 'ledger', enabled: true, transport: 'stdio', command: 'ledger', args: [], cwd: '',
+      env: '{}', url: '', headers: '{}', timeoutMs: 60_000 }
+    setupDepartmentSettings([], {
+      settings: { status: 'ready', value: { enabled: true, members: [financeAgent], departments: [finance],
+        departmentProfiles: [{ departmentId: finance.id, capabilities: { skills: [], mcp: [inherited] } }] },
+      revision: 4, writable: true, base: null, user: null },
+    })
+    const department = within(screen.getByRole('region', { name: 'Finance' }))
+    fireEvent.click(department.getByRole('button', { name: 'Add member' }))
+    const editor = within(screen.getByRole('dialog', { name: 'Add agent' }))
+    expect(editor.getByLabelText<HTMLInputElement>('Name').value).toBe('')
+    fireEvent.click(editor.getByRole('tab', { name: 'Resources' }))
+    const effective = within(editor.getByRole('region', { name: 'Effective resources' }))
+    expect(effective.getByText('ledger')).toBeTruthy()
+    expect(effective.getByText('Department · Finance')).toBeTruthy()
+    expect(editor.getByRole<HTMLButtonElement>('button', { name: 'Save member' }).disabled).toBe(true)
+  })
+
+  it.each(['stdio', 'http'] as const)('saves department credentials only when the selected %s transport uses them', async (transport) => {
+    const { save } = setupDepartmentSettings(modelGroups, {
+      settings: { status: 'ready', value: { enabled: true, members: [financeAgent], departments: [finance] },
+        revision: 4, writable: true, base: null, user: null },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Finance' }))
+    const department = within(screen.getByRole('dialog', { name: 'Edit department' }))
+    fireEvent.click(department.getByRole('tab', { name: 'Resources' }))
+    fireEvent.click(department.getByRole('button', { name: 'Add MCP service' }))
+    const add = within(screen.getByRole('dialog', { name: 'Add MCP service' }))
+    fireEvent.click(add.getByRole('button', { name: 'HTTP' }))
+    fireEvent.change(add.getByRole('textbox', { name: /^Service name/ }), { target: { value: 'ledger' } })
+    fireEvent.change(add.getByLabelText('Service URL'), { target: { value: 'https://example.com/mcp' } })
+    fireEvent.change(add.getByLabelText('HTTP API key'), { target: { value: 'test-department-key' } })
+    fireEvent.click(add.getByRole('button', { name: 'Confirm' }))
+
+    fireEvent.click(department.getByRole('button', { name: 'Edit ledger' }))
+    const edit = within(screen.getByRole('dialog', { name: 'Edit MCP service' }))
+    const headers = edit.getByRole<HTMLTextAreaElement>('textbox', { name: /^Headers/ }).value
+    const reference = headers.match(/\$\{credential:(TEAM_MCP_[a-f0-9]+)\}/u)?.[1]
+    expect(reference).toBeTruthy()
+    const token = `\${credential:${reference}}`
+    fireEvent.click(edit.getByRole('button', { name: 'Standard input/output' }))
+    fireEvent.change(edit.getByLabelText('Command'), { target: { value: 'ledger' } })
+    fireEvent.change(edit.getByLabelText('Arguments (JSON array)'), { target: { value: JSON.stringify(['--api-key', token]) } })
+    if (transport === 'http') {
+      fireEvent.change(edit.getByRole('textbox', { name: /^Environment/ }), { target: { value: JSON.stringify({ API_KEY: token }) } })
+      fireEvent.click(edit.getByRole('button', { name: 'HTTP' }))
+      fireEvent.click(edit.getByRole('checkbox', { name: /remove.*authorization/i }))
+    }
+    fireEvent.click(edit.getByRole('button', { name: 'Confirm' }))
+    fireEvent.click(department.getByRole('button', { name: 'Save department' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledOnce() })
+    const [, settings, keys] = save.mock.calls[0]!
+    expect(settings.departmentProfiles?.[0]?.capabilities?.mcp[0]?.args).toEqual(['--api-key', token])
+    expect(keys).toEqual(transport === 'stdio' ? [{ reference, value: 'test-department-key' }] : undefined)
+  })
+
+  it('keeps a referenced workflow version available until the department removes its reference', () => {
+    const template = { id: 'reconcile', version: 7, name: 'Reconcile', xml: '<definitions />' }
+    setupSettings(modelGroups, {
+      settings: { status: 'ready', value: { enabled: true, members: [financeAgent], departments: [finance], templates: [template],
+        departmentProfiles: [{ departmentId: finance.id, workflows: [{ templateId: template.id, version: template.version }] }] },
+      revision: 4, writable: true, base: null, user: null },
+      validateWorkflow: vi.fn().mockResolvedValue(null),
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Workflows' }))
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Edit workflow' }).disabled).toBe(true)
+    expect(screen.getByText('Remove department references before editing this version.')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Copy template' }).disabled).toBe(false)
+  })
+
+  it('creates a department and saves its responsibilities alongside the existing agent roster', async () => {
+    const { save } = setupDepartmentSettings()
+    fireEvent.click(screen.getByRole('tab', { name: 'Departments' }))
+    expect(screen.getByText('No departments yet.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add department' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Add department' }))
+    fireEvent.change(dialog.getByLabelText('Department name'), { target: { value: '  Finance  ' } })
+    fireEvent.change(dialog.getByLabelText('Responsibilities'), { target: { value: '  Reconcile accounts  ' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Save department' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledOnce() })
+    const [revision, settings] = save.mock.calls[0]!
+    expect(revision).toBe(1)
+    expect(settings.enabled).toBe(false)
+    expect(settings.members).toEqual([member])
+    expect(settings.departments).toHaveLength(1)
+    expect(settings.departments?.[0]).toMatchObject({ name: 'Finance', responsibilities: 'Reconcile accounts' })
+    expect(settings.departments?.[0]?.id).toBeTypeOf('string')
+  })
+
+  it('retains both employee links when renaming a department and preserves a stale edit', async () => {
+    const { save, props, rerender } = setupDepartmentSettings(modelGroups, {
+      settings: { status: 'ready', value: { enabled: true, members: [financeAgent, payrollAgent], departments: [finance] },
+        revision: 7, writable: true, base: null, user: null },
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Departments' }))
+    const department = within(screen.getByRole('tabpanel', { name: 'Departments' }))
+    expect(department.getByRole('heading', { name })).toBeTruthy()
+    expect(department.getByRole('heading', { name: 'Blair' })).toBeTruthy()
+    expect(department.getByText('Disabled', { exact: true })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Finance' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Edit department' }))
+    fireEvent.change(dialog.getByLabelText('Department name'), { target: { value: 'Accounting' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Save department' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledExactlyOnceWith(7, { enabled: true,
+      members: [financeAgent, payrollAgent], departments: [{ ...finance, name: 'Accounting' }] }) })
+
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Finance' }))
+    fireEvent.change(screen.getByLabelText('Responsibilities'), { target: { value: 'Draft responsibilities' } })
+    rerender(<TeamSettings {...props} settings={{ ...props.settings, revision: 8 }} />)
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Responsibilities').value).toBe('Draft responsibilities')
+    expect(screen.getByRole('alert').textContent).toContain('Settings changed')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save department' }).disabled).toBe(true)
+  })
+
+  it('blocks deleting a department with a disabled employee until its membership is cleared', async () => {
+    const company = { instructions: 'Verify shared records.' }
+    const departmentProfiles = [{ departmentId: finance.id, instructions: 'Review accruals.' }]
+    const { save, props, rerender } = setupDepartmentSettings(modelGroups, {
+      settings: { status: 'ready', value: { enabled: true, members: [member, payrollAgent], departments: [finance], company, departmentProfiles },
+        revision: 3, writable: true, base: null, user: null },
+    })
+    fireEvent.click(screen.getByRole('tab', { name: 'Departments' }))
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Delete Finance' }).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Blair' }))
+    expect(screen.getByLabelText<HTMLSelectElement>('Department').value).toBe(finance.id)
+    fireEvent.change(screen.getByLabelText('Department'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save member' }))
+    await waitFor(() => { expect(save).toHaveBeenCalledOnce() })
+    const next = save.mock.calls[0]![1]
+    expect(next.members[1]).not.toHaveProperty('departmentId')
+    expect(next.members[1]?.model).toEqual(alternative)
+    expect(next.departmentProfiles).toEqual(departmentProfiles)
+    expect(next.company).toEqual(company)
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
+    rerender(<TeamSettings {...props} settings={{ ...props.settings, revision: 4, value: next }} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Departments' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Finance' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete department' })).getByRole('button', { name: 'Delete department' }))
+    await waitFor(() => { expect(save).toHaveBeenLastCalledWith(4, { ...next, departments: [], departmentProfiles: [] }) })
+  })
+
   it('stages HTTP authorization outside the roster and retains it after a failed save', async () => {
-    const { save } = setupSettings()
+    const { save } = setupDepartmentSettings()
     save.mockResolvedValueOnce('conflict')
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     fireEvent.click(screen.getByRole('tab', { name: 'Resources' }))
@@ -430,7 +1532,7 @@ describe('Team workspace', () => {
     expect(key?.reference).toMatch(/^TEAM_MCP_[0-9a-f]{32}$/)
     expect(JSON.stringify(first[1])).not.toContain('test-http-key')
     expect(first[1].members[0]?.capabilities?.mcp[0]?.headers).toBe(JSON.stringify({ Authorization: `Bearer \${credential:${key?.reference}}` }))
-    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe(name)
+    expect(within(screen.getByRole('dialog', { name: 'Edit agent' })).getByLabelText<HTMLInputElement>('Name').value).toBe(name)
     await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save member' }).disabled).toBe(false) })
     fireEvent.click(screen.getByRole('button', { name: 'Save member' }))
     await waitFor(() => { expect(save).toHaveBeenCalledTimes(2) })
@@ -440,7 +1542,7 @@ describe('Team workspace', () => {
   it('preserves existing authorization when its write-only key is left empty', async () => {
     const server: MemberMcp = { name: 'research-api', enabled: true, transport: 'streamable-http', command: '', args: [], env: '{}', cwd: '',
       url: 'https://example.com/mcp', headers: '{"Authorization":"Bearer ${credential:EXISTING_KEY}"}', timeoutMs: 60000 }
-    const { save } = setupSettings(modelGroups, {
+    const { save } = setupDepartmentSettings(modelGroups, {
       settings: { status: 'ready', value: { enabled: true, members: [{ ...member, capabilities: { skills: [], mcp: [server] } }] }, revision: 1, writable: true, base: null, user: null },
     })
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
@@ -458,7 +1560,7 @@ describe('Team workspace', () => {
   it('keeps skill toggles private to the member draft until saving and preserves their files', async () => {
     const skill = { name: 'audit', description: 'Review evidence', enabled: true,
       files: { 'SKILL.md': btoa('---\nname: audit\ndescription: Review evidence\n---\nReview the supplied evidence.\n') } }
-    const { save } = setupSettings(modelGroups, {
+    const { save } = setupDepartmentSettings(modelGroups, {
       settings: { status: 'ready', value: { enabled: true, members: [{ ...member, capabilities: { skills: [skill], mcp: [] } }] }, revision: 1, writable: true, base: null, user: null },
     })
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
@@ -471,7 +1573,7 @@ describe('Team workspace', () => {
   })
 
   it('retains a stale member draft and prevents capability changes from being submitted', () => {
-    const { props, rerender, save } = setupSettings()
+    const { props, rerender, save } = setupDepartmentSettings()
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Unsaved description' } })
     fireEvent.click(screen.getByRole('tab', { name: 'Resources' }))
@@ -488,7 +1590,7 @@ describe('Team workspace', () => {
   })
 
   it('edits member identity metadata without changing its stable id or model', async () => {
-    const { save } = setupSettings()
+    const { save } = setupDepartmentSettings()
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     expect(screen.getByLabelText<HTMLInputElement>('Identifier').readOnly).toBe(true)
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Checks research evidence' } })
@@ -499,9 +1601,9 @@ describe('Team workspace', () => {
   })
 
   it('requires an available catalog model before adding a member', () => {
-    const { save: configure } = setupSettings([])
+    const { save: configure } = setupDepartmentSettings([])
     fireEvent.click(screen.getByRole('button', { name: 'Add member' }))
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Blair' } })
+    fireEvent.change(within(screen.getByRole('dialog', { name: 'Add agent' })).getByLabelText('Name'), { target: { value: 'Blair' } })
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'Researcher' } })
     fireEvent.click(screen.getByRole('tab', { name: 'Prompt' }))
     fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Check sources' } })
@@ -515,7 +1617,7 @@ describe('Team workspace', () => {
 
   it('saves a thinking effort only for the edited member', async () => {
     const colleague = { ...member, id: 'second-member' as TeamMemberId, name: 'Blair', model: alternative }
-    const { save } = setupSettings(reasoningGroups, {
+    const { save } = setupDepartmentSettings(reasoningGroups, {
       settings: { status: 'ready', value: { enabled: true, members: [member, colleague] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -535,7 +1637,7 @@ describe('Team workspace', () => {
     const configured: TeamMemberConfig = { ...member, model: {
       ...model, reasoningEffort: 'high' as NonNullable<TeamMemberConfig['model']['reasoningEffort']>,
     } }
-    const { save } = setupSettings(reasoningGroups, {
+    const { save } = setupDepartmentSettings(reasoningGroups, {
       settings: { status: 'ready', value: { enabled: false, members: [configured] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -556,7 +1658,7 @@ describe('Team workspace', () => {
       ] },
       reasoningGroups[1]!,
     ]
-    const { save } = setupSettings(groups)
+    const { save } = setupDepartmentSettings(groups)
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     const effort = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Thinking effort' })
     expect(Array.from(effort.options, option => option.text)).toEqual(['Use model default', 'Light', 'Thorough'])
@@ -571,7 +1673,7 @@ describe('Team workspace', () => {
   })
 
   it('disables thinking effort when the model supplies no levels', () => {
-    setupSettings()
+    setupDepartmentSettings()
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     const effort = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Thinking effort' })
     expect(effort.disabled).toBe(true)
@@ -587,7 +1689,7 @@ describe('Team workspace', () => {
     const configured: TeamMemberConfig = { ...member, model: {
       ...model, reasoningEffort: 'legacy' as NonNullable<TeamMemberConfig['model']['reasoningEffort']>,
     } }
-    const { save } = setupSettings(groups, {
+    const { save } = setupDepartmentSettings(groups, {
       settings: { status: 'ready', value: { enabled: false, members: [configured] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -606,7 +1708,7 @@ describe('Team workspace', () => {
     const configured: TeamMemberConfig = { ...member, model: {
       ...model, reasoningEffort: 'high' as NonNullable<TeamMemberConfig['model']['reasoningEffort']>,
     } }
-    const { save } = setupSettings(modelGroups, {
+    const { save } = setupDepartmentSettings(modelGroups, {
       settings: { status: 'ready', value: { enabled: false, members: [configured] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -621,7 +1723,7 @@ describe('Team workspace', () => {
   })
 
   it('preserves an existing unavailable model when editing other fields', async () => {
-    const { save } = setupSettings([])
+    const { save } = setupDepartmentSettings([])
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     fireEvent.click(screen.getByRole('tab', { name: 'Prompt' }))
     fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Check new sources' } })
@@ -631,7 +1733,7 @@ describe('Team workspace', () => {
 
   it('saves an independent context window without changing another member or the model catalog', async () => {
     const colleague = { ...member, id: 'second-member' as TeamMemberId, name: 'Blair' }
-    const { save } = setupSettings(contextGroups, {
+    const { save } = setupDepartmentSettings(contextGroups, {
       settings: { status: 'ready', value: { enabled: true, members: [member, colleague] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -650,7 +1752,7 @@ describe('Team workspace', () => {
 
   it('follows the model default when the context window override is cleared', async () => {
     const configured: TeamMemberConfig = { ...member, model: { ...model, contextBudget: { contextWindow: 128_000 } } }
-    const { save } = setupSettings(contextGroups, {
+    const { save } = setupDepartmentSettings(contextGroups, {
       settings: { status: 'ready', value: { enabled: false, members: [configured] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -665,7 +1767,7 @@ describe('Team workspace', () => {
 
   it('retains a nonstandard saved context window when editing other member fields', async () => {
     const configured: TeamMemberConfig = { ...member, model: { ...model, contextBudget: { contextWindow: 196_608 } } }
-    const { save } = setupSettings(contextGroups, {
+    const { save } = setupDepartmentSettings(contextGroups, {
       settings: { status: 'ready', value: { enabled: false, members: [configured] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -681,7 +1783,7 @@ describe('Team workspace', () => {
 
   it('requires an explicit compatible context window after choosing a smaller model', async () => {
     const configured: TeamMemberConfig = { ...member, model: { ...model, contextBudget: { contextWindow: 128_000 } } }
-    const { save } = setupSettings(contextGroups, {
+    const { save } = setupDepartmentSettings(contextGroups, {
       settings: { status: 'ready', value: { enabled: false, members: [configured] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -701,7 +1803,7 @@ describe('Team workspace', () => {
   })
 
   it('disables the context window without model capacity metadata', () => {
-    setupSettings()
+    setupDepartmentSettings()
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     const window = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Context window' })
     expect(window.disabled).toBe(true)
@@ -711,7 +1813,7 @@ describe('Team workspace', () => {
 
   it('disables the context window without a known output reservation', () => {
     const groups = [{ ...modelGroups[0]!, models: [{ id: model.model, name: 'Model A', context: { contextWindow: 128_000 } }] }]
-    setupSettings(groups)
+    setupDepartmentSettings(groups)
     fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }))
     const window = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Context window' })
     expect(window.disabled).toBe(true)
@@ -721,7 +1823,7 @@ describe('Team workspace', () => {
 
   it('retains a saved context window without metadata and allows explicitly clearing it', async () => {
     const configured: TeamMemberConfig = { ...member, model: { ...model, contextBudget: { contextWindow: 128_000 } } }
-    const { save } = setupSettings(modelGroups, {
+    const { save } = setupDepartmentSettings(modelGroups, {
       settings: { status: 'ready', value: { enabled: false, members: [configured] },
         revision: 1, writable: true, base: null, user: null },
     })
@@ -783,9 +1885,9 @@ describe('Team workspace', () => {
   })
 
   it('adds a member with the same role and a different configured model', async () => {
-    const { save } = setupSettings()
+    const { save } = setupDepartmentSettings()
     fireEvent.click(screen.getByRole('button', { name: 'Add member' }))
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Blair' } })
+    fireEvent.change(within(screen.getByRole('dialog', { name: 'Add agent' })).getByLabelText('Name'), { target: { value: 'Blair' } })
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: member.role } })
     fireEvent.click(screen.getByRole('tab', { name: 'Prompt' }))
     fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Ask about missing data' } })
@@ -824,7 +1926,7 @@ describe('Team workspace', () => {
         text: 'Please clarify the requirements.', senderSessionId: childId, recipientSessionId: rootId,
       }], hasMore: false, loadingOlder: false },
     })
-    expect(screen.getByText(`${name} → Coordinator`).textContent).toBe(`${name} → Coordinator`)
+    expect(screen.getByText(`${name} → General manager`).textContent).toBe(`${name} → General manager`)
     const entry = screen.getByText('Please clarify the requirements.').closest('li')
     expect(entry?.getAttribute('data-source-session')).toBe(childId)
     expect(entry?.getAttribute('data-source-seq')).toBe('6')

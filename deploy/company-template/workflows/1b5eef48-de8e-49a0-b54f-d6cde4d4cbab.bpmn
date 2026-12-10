@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:dsh:team">
+  <bpmn:process id="CompanyProcess">
+    <bpmn:startEvent id="Start" name="开始">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Requirements" name="需求梳理与验收标准">
+      <bpmn:documentation>{"departmentId":"ea8d04f8-6818-4d20-a0c4-a058a4989187","responsibilities":"澄清业务目标、用户场景、范围和验收标准，将未决事项交主对话澄清。","writeScopes":[],"reviewRequired":false,"deliverables":["需求与范围清单","可验证的验收标准","未决问题"],"completionCriteria":"需求覆盖核心场景，验收标准可执行，影响后续工作的关键问题已澄清。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Plan" name="项目计划与分工">
+      <bpmn:documentation>{"departmentId":"6d7c482a-027c-4566-a995-72279e16dd7c","responsibilities":"基于需求组织交付范围、任务分工、依赖和里程碑。","writeScopes":[],"reviewRequired":false,"deliverables":["项目计划","部门分工与依赖","风险和里程碑"],"completionCriteria":"产品、研发和测试职责清晰，研发与测试并行协作及缺陷闭环安排明确。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Architecture" name="技术架构与接口方案">
+      <bpmn:documentation>{"departmentId":"f4da003e-b473-4e49-8f2a-d8141f46a9dd","writeScopes":[],"reviewRequired":true,"responsibilities":"由研发负责人组织技术方案、接口约定、数据设计及实施风险评估，并与产品、项目负责人沟通。完整或简单系统至少提供业务、系统、技术和数据架构图；复杂项目按需补充功能架构图与业务流程图，小需求按实际影响简化。","deliverables":["可查看的业务架构图、系统架构图、技术架构图、数据架构图","按规模补充的功能架构图与业务流程图","技术方案与接口、数据约定","风险及验证计划"],"completionCriteria":"方案及架构图覆盖需求，依赖、数据关系和兼容性明确；提供可查看的交付物并在主对话中提交用户确认。实际写入路径须在编码前依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Prototype" name="产品原型与交互确认">
+      <bpmn:documentation>{"departmentId":"ea8d04f8-6818-4d20-a0c4-a058a4989187","writeScopes":[],"reviewRequired":true,"responsibilities":"产品负责人组织需求和交互设计，结合已确认的技术方案生成用户可打开查看的产品原型，覆盖核心页面、操作流程、状态和验收标准。","deliverables":["可打开查看的产品原型（HTML、交互原型或页面预览）","核心页面与关键交互及异常状态","验收标准与原型对应表"],"completionCriteria":"原型已提供可访问链接或可打开文件，关键场景、页面状态及取舍明确；在主对话中提交用户确认，通过后进入开发和测试。需要写入文件时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="ExecutionSplit" name="研发与测试并行协作">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:task id="Development" name="研发实现与缺陷修复">
+      <bpmn:documentation>{"departmentId":"f4da003e-b473-4e49-8f2a-d8141f46a9dd","responsibilities":"由架构师负责人在部门内分派前端与Java后端，实现功能、代码审查和自测；持续与测试部沟通并处理缺陷。代码完成后保持任务进行中，收到测试部通过结论并完成缺陷闭环后再完成本节点。","writeScopes":[],"reviewRequired":false,"deliverables":["前后端变更清单","代码审查及自测结果","缺陷修复与复测记录","与QA结论一致的最终研发交付"],"completionCriteria":"实际编码前已确认目标项目和新版本的具体写入目录。实现、审查和自测完成；测试部已基于实际代码验证通过，阻塞缺陷已修复并复测，其他遗留问题已明确处理结论。QA通过前研发任务保持in_progress，不提前完成，以保留本轮缺陷修复任务。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="Quality" name="测试计划与功能回归闭环">
+      <bpmn:documentation>{"departmentId":"27555d4a-6519-413e-80b5-720809883e2d","responsibilities":"制定测试计划，在研发提供实际代码或可运行版本后执行功能及回归测试。发现问题直接与研发负责人沟通，持续复测直至缺陷闭环；不能仅以测试计划完成本节点。","writeScopes":[],"reviewRequired":false,"deliverables":["测试计划和实际环境","功能及回归测试结果","缺陷、沟通和复测闭环记录","测试通过结论与证据"],"completionCriteria":"测试基于本次实际实现，验收场景有执行证据；阻塞缺陷已关闭，其他遗留问题有明确处理结论；将通过结论通知研发负责人后才完成任务。测试未通过、实现不可用或验证受阻时保持本节点未完成。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="ExecutionJoin" name="研发与测试通过汇合">
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:incoming>Flow_9</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:parallelGateway id="AcceptanceSplit" name="产品项目技术三方验收">
+      <bpmn:incoming>Flow_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+      <bpmn:outgoing>Flow_12</bpmn:outgoing>
+      <bpmn:outgoing>Flow_13</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:task id="ProductAcceptance" name="产品验收">
+      <bpmn:documentation>{"departmentId":"ea8d04f8-6818-4d20-a0c4-a058a4989187","responsibilities":"对照确认的需求和原型核验产品目标、核心场景及交互。","writeScopes":[],"reviewRequired":false,"deliverables":["产品验收结论","需求与原型覆盖证据","产品风险和遗留事项"],"completionCriteria":"需求与交互验收有证据支持，失败或未执行项如实记录；未通过时提交问题，不以通过结论掩盖缺口。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+      <bpmn:outgoing>Flow_14</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="ProjectAcceptance" name="项目验收">
+      <bpmn:documentation>{"departmentId":"6d7c482a-027c-4566-a995-72279e16dd7c","responsibilities":"核对交付范围、里程碑、部门产物及风险处置。","writeScopes":[],"reviewRequired":false,"deliverables":["项目验收结论","交付清单及完成状态","风险与后续事项"],"completionCriteria":"计划、实际交付和测试结果可对应，交付条件与剩余风险明确。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_12</bpmn:incoming>
+      <bpmn:outgoing>Flow_15</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:task id="TechnicalAcceptance" name="技术验收">
+      <bpmn:documentation>{"departmentId":"f4da003e-b473-4e49-8f2a-d8141f46a9dd","responsibilities":"由研发负责人核验方案落实、接口兼容、代码质量和运行条件。","writeScopes":[],"reviewRequired":false,"deliverables":["技术验收结论","架构与接口落实证据","运行条件和技术风险"],"completionCriteria":"技术实现与确认方案一致，审查、自测及QA结果可核对，技术遗留问题清晰列出。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_13</bpmn:incoming>
+      <bpmn:outgoing>Flow_16</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:parallelGateway id="AcceptanceJoin" name="三方验收结果汇合">
+      <bpmn:incoming>Flow_14</bpmn:incoming>
+      <bpmn:incoming>Flow_15</bpmn:incoming>
+      <bpmn:incoming>Flow_16</bpmn:incoming>
+      <bpmn:outgoing>Flow_17</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:task id="Delivery" name="最终交付确认">
+      <bpmn:documentation>{"departmentId":"6d7c482a-027c-4566-a995-72279e16dd7c","responsibilities":"汇总三方验收和测试证据，向用户提交最终交付内容、结论及剩余风险。","writeScopes":[],"reviewRequired":true,"deliverables":["最终交付清单","三方验收和测试证据","剩余风险与后续事项"],"completionCriteria":"产品、项目和技术验收均已提交可核对结果，交付内容与实际验证一致；用户确认后完成流程。发布、部署或外部变更另需明确授权。 本模板writeScopes为空；需要写入时先依据目标项目补充具体相对目录并更新流程版本，由用户确认后执行。"}</bpmn:documentation>
+      <bpmn:incoming>Flow_17</bpmn:incoming>
+      <bpmn:outgoing>Flow_18</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End" name="完成">
+      <bpmn:incoming>Flow_18</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start" targetRef="Requirements" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Requirements" targetRef="Plan" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Plan" targetRef="Architecture" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Architecture" targetRef="Prototype" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Prototype" targetRef="ExecutionSplit" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="ExecutionSplit" targetRef="Development" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="ExecutionSplit" targetRef="Quality" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Development" targetRef="ExecutionJoin" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Quality" targetRef="ExecutionJoin" />
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="ExecutionJoin" targetRef="AcceptanceSplit" />
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="AcceptanceSplit" targetRef="ProductAcceptance" />
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="AcceptanceSplit" targetRef="ProjectAcceptance" />
+    <bpmn:sequenceFlow id="Flow_13" sourceRef="AcceptanceSplit" targetRef="TechnicalAcceptance" />
+    <bpmn:sequenceFlow id="Flow_14" sourceRef="ProductAcceptance" targetRef="AcceptanceJoin" />
+    <bpmn:sequenceFlow id="Flow_15" sourceRef="ProjectAcceptance" targetRef="AcceptanceJoin" />
+    <bpmn:sequenceFlow id="Flow_16" sourceRef="TechnicalAcceptance" targetRef="AcceptanceJoin" />
+    <bpmn:sequenceFlow id="Flow_17" sourceRef="AcceptanceJoin" targetRef="Delivery" />
+    <bpmn:sequenceFlow id="Flow_18" sourceRef="Delivery" targetRef="End" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_CompanyProcess">
+    <bpmndi:BPMNPlane id="BPMNPlane_CompanyProcess" bpmnElement="CompanyProcess">
+      <bpmndi:BPMNShape id="Start_di" bpmnElement="Start">
+        <dc:Bounds x="57" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Requirements_di" bpmnElement="Requirements">
+        <dc:Bounds x="175" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Plan_di" bpmnElement="Plan">
+        <dc:Bounds x="325" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Architecture_di" bpmnElement="Architecture">
+        <dc:Bounds x="475" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Prototype_di" bpmnElement="Prototype">
+        <dc:Bounds x="625" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ExecutionSplit_di" bpmnElement="ExecutionSplit">
+        <dc:Bounds x="800" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Development_di" bpmnElement="Development">
+        <dc:Bounds x="925" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Quality_di" bpmnElement="Quality">
+        <dc:Bounds x="925" y="170" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ExecutionJoin_di" bpmnElement="ExecutionJoin">
+        <dc:Bounds x="1100" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="AcceptanceSplit_di" bpmnElement="AcceptanceSplit">
+        <dc:Bounds x="1250" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProductAcceptance_di" bpmnElement="ProductAcceptance">
+        <dc:Bounds x="1375" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ProjectAcceptance_di" bpmnElement="ProjectAcceptance">
+        <dc:Bounds x="1375" y="170" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TechnicalAcceptance_di" bpmnElement="TechnicalAcceptance">
+        <dc:Bounds x="1375" y="310" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="AcceptanceJoin_di" bpmnElement="AcceptanceJoin">
+        <dc:Bounds x="1550" y="45" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Delivery_di" bpmnElement="Delivery">
+        <dc:Bounds x="1675" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_di" bpmnElement="End">
+        <dc:Bounds x="1857" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="93" y="70" />
+        <di:waypoint x="175" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="275" y="70" />
+        <di:waypoint x="325" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="425" y="70" />
+        <di:waypoint x="475" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="575" y="70" />
+        <di:waypoint x="625" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="725" y="70" />
+        <di:waypoint x="800" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="850" y="70" />
+        <di:waypoint x="925" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="825" y="95" />
+        <di:waypoint x="825" y="210" />
+        <di:waypoint x="925" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="1025" y="70" />
+        <di:waypoint x="1100" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="1025" y="210" />
+        <di:waypoint x="1125" y="210" />
+        <di:waypoint x="1125" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
+        <di:waypoint x="1150" y="70" />
+        <di:waypoint x="1250" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
+        <di:waypoint x="1300" y="70" />
+        <di:waypoint x="1375" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12">
+        <di:waypoint x="1275" y="95" />
+        <di:waypoint x="1275" y="210" />
+        <di:waypoint x="1375" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_13_di" bpmnElement="Flow_13">
+        <di:waypoint x="1275" y="95" />
+        <di:waypoint x="1275" y="350" />
+        <di:waypoint x="1375" y="350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_14_di" bpmnElement="Flow_14">
+        <di:waypoint x="1475" y="70" />
+        <di:waypoint x="1550" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_15_di" bpmnElement="Flow_15">
+        <di:waypoint x="1475" y="210" />
+        <di:waypoint x="1575" y="210" />
+        <di:waypoint x="1575" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_16_di" bpmnElement="Flow_16">
+        <di:waypoint x="1475" y="350" />
+        <di:waypoint x="1575" y="350" />
+        <di:waypoint x="1575" y="95" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_17_di" bpmnElement="Flow_17">
+        <di:waypoint x="1600" y="70" />
+        <di:waypoint x="1675" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_18_di" bpmnElement="Flow_18">
+        <di:waypoint x="1775" y="70" />
+        <di:waypoint x="1857" y="70" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

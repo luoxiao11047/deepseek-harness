@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write deploy/docker/README.md
 /docker-deployment:
-  en: 944ef5dbe9cc116d
-  zh: 7a8be5d2a6080943
+  en: f2f7315a5fecd599
+  zh: da07c9b46e447237

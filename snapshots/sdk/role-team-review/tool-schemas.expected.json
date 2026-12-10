@@ -84,6 +84,60 @@
       }
     },
     {
+      "name": "team_workspace_advance_workflow",
+      "description": "Advance the accepted workflow from completed assigned work and recorded evidence. Returns node progress; human approval nodes remain waiting for the user.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer"
+          },
+          "instance_id": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "integer",
+            "description": "Exact current attempt from team_workspace_read; old attempts cannot advance new work."
+          },
+          "data": {
+            "type": "array",
+            "description": "Named, evidence-supported workflow facts for structured conditions.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "field",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "expected_revision",
+          "instance_id",
+          "attempt"
+        ]
+      }
+    },
+    {
       "name": "team_workspace_dispatch",
       "description": "Dispatch a planning or approved execution assignment to a configured team member. Returns the accepted task and member conversation identifiers.",
       "parameters": {
@@ -95,7 +149,7 @@
           },
           "phase": {
             "type": "string",
-            "description": "Planning prepares architecture or prototype artifacts. Execution develops, tests or accepts the user's approved prototype.",
+            "description": "Planning prepares requirements, proposals and domain deliverables. Execution performs the user-approved work; adopted software workflows retain their recorded gates.",
             "enum": [
               "planning",
               "execution"
@@ -103,7 +157,7 @@
           },
           "planning_stage": {
             "type": "string",
-            "description": "Required for staged planning. Prototype planning needs current architecture approval; architecture planning starts a new delivery workflow.",
+            "description": "Only for the specialized software workflow; general business planning omits this field. Prototype planning needs current architecture approval; architecture planning starts that workflow.",
             "enum": [
               "architecture",
               "prototype"
@@ -131,7 +185,7 @@
           },
           "review_revision": {
             "type": "integer",
-            "description": "Approved prototype revision for staged execution, or the approved requirements revision for legacy execution."
+            "description": "For workflow-linked work, copy workflow.reviewRevision from team_workspace_read or the accepted parent assignment. Otherwise use the approved prototype revision for staged execution or approved requirements revision for legacy execution."
           },
           "blocked_by": {
             "type": "array",
@@ -146,6 +200,35 @@
             "items": {
               "type": "string"
             }
+          },
+          "parent_task_id": {
+            "type": "string",
+            "description": "Required when a department head delegates: the actual accepted department task containing this work."
+          },
+          "handover_from_task_id": {
+            "type": "string",
+            "description": "Explicitly hand over a settled department task after replacing its head; preserve its department, workflow and authorized scope."
+          },
+          "workflow": {
+            "type": "object",
+            "description": "Exact authorized workflow node and attempt for this work; department delegation retains the parent values.",
+            "additionalProperties": false,
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "nodeId": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "instanceId",
+              "nodeId",
+              "attempt"
+            ]
           }
         },
         "required": [
@@ -158,6 +241,156 @@
       }
     },
     {
+      "name": "team_workspace_propose_workflow",
+      "description": "Propose a saved BPMN template or generate an editable company workflow. Returns a pending plan for the user to inspect and start; this action does not authorize execution.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "description": "Current workspace revision from team_workspace_read."
+          },
+          "template_id": {
+            "type": "string",
+            "description": "Use an existing template id from the company directory; pair with template_version and omit the new-plan fields."
+          },
+          "template_version": {
+            "type": "integer",
+            "description": "Exact saved template version."
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable identity for a new generated plan; pair with version, name, nodes and edges."
+          },
+          "version": {
+            "type": "integer",
+            "description": "Positive version of the newly generated plan."
+          },
+          "name": {
+            "type": "string",
+            "description": "User-language plan title."
+          },
+          "nodes": {
+            "type": "array",
+            "description": "Plan nodes with departments, responsibilities, outputs and human checkpoints. Use configured duties rather than fixed employee names.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "start",
+                    "end",
+                    "agent",
+                    "approval",
+                    "exclusive",
+                    "parallelSplit",
+                    "parallelJoin"
+                  ]
+                },
+                "department_id": {
+                  "type": "string",
+                  "description": "Configured department whose head receives this agent task."
+                },
+                "responsibilities": {
+                  "type": "string",
+                  "description": "Responsibilities and expertise required for this node."
+                },
+                "deliverables": {
+                  "type": "array",
+                  "description": "Named outputs the user can inspect.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "completion_criteria": {
+                  "type": "string",
+                  "description": "Evidence and acceptance conditions required to finish the node."
+                },
+                "review_required": {
+                  "type": "boolean",
+                  "description": "Pause after this work node produces evidence and return a confirmation card in the main conversation. Prefer this over a separate approval node in new workflows; only the user can confirm completion."
+                },
+                "write_scopes": {
+                  "type": "array",
+                  "description": "Workspace-relative paths the user authorizes this node to change; omitted means no declared writes.",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "kind"
+              ]
+            }
+          },
+          "edges": {
+            "type": "array",
+            "description": "Explicit transitions and structured conditions. Parallel work must have an explicit join.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "condition": {
+                  "type": "object",
+                  "description": "Compare a recorded workflow variable with a literal. No scripts or expression code.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "equals": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "equals"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "from",
+                "to"
+              ]
+            }
+          }
+        },
+        "required": [
+          "expected_revision"
+        ]
+      }
+    },
+    {
       "name": "team_workspace_read",
       "description": "Read the configured team, current review, approved delivery baselines and workspace revision.",
       "parameters": {
@@ -165,14 +398,14 @@
         "properties": {
           "member_id": {
             "type": "string",
-            "description": "Include the instructions for this roster member."
+            "description": "Include this employee's instructions, enabled skill descriptions, MCP names and current activity for candidate selection. Private skill files and connection configuration are omitted."
           }
         }
       }
     },
     {
       "name": "team_workspace_request_review",
-      "description": "Submit architecture, prototype or final acceptance for the user's decision. Returns the pending review revision and stage.",
+      "description": "Request the user's decision on a plan, domain deliverables or a change to accepted scope. Returns the pending review revision and optional software stage. Ordinary BPMN checkpoints use node confirmation.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -186,11 +419,47 @@
           },
           "stage": {
             "type": "string",
-            "description": "Architecture starts staged delivery with three diagrams. Prototype follows architecture approval. Acceptance follows development, testing and three passing internal checks. Omit only for an existing legacy workflow.",
+            "description": "Select or continue the specialized software delivery workflow outside BPMN; retain its recorded stage and baseline requirements. General business reviews omit this field.",
             "enum": [
               "architecture",
               "prototype",
               "acceptance"
+            ]
+          },
+          "scope": {
+            "type": "object",
+            "description": "Required for new general or architecture deliverables and every workflow_change. Name the business scope or proposed change in the user's language, with its impact, selected outputs and omissions.",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "description": "Human-readable task scope or review checkpoint; not a fixed role or industry identifier."
+              },
+              "reason": {
+                "type": "string",
+                "description": "For workflow_change, explain what changes in the accepted scope or plan. Otherwise explain the chosen deliverables, including why a small change needs no diagrams."
+              }
+            },
+            "required": [
+              "label",
+              "reason"
+            ]
+          },
+          "workflow_change": {
+            "type": "object",
+            "description": "Only for a real change to accepted BPMN scope or plan. Required while that workflow is running or returned; copy its current id and attempt from team_workspace_read and supply scope.reason. Omit for reviews outside BPMN.",
+            "additionalProperties": false,
+            "properties": {
+              "instance_id": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "instance_id",
+              "attempt"
             ]
           },
           "base_revision": {
@@ -203,20 +472,14 @@
           },
           "artifacts": {
             "type": "array",
-            "description": "Three distinct architecture diagrams, or one complete product prototype. All review text, artifact HTML and reports together are limited to 65,536 serialized characters.",
+            "description": "Deliverables appropriate to this scope, with unique stable kinds and readable titles. Software diagram views follow the task guidance, not a fixed server enumeration. The complete proposal, including scope, HTML and reports, is limited to 65,536 serialized characters.",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
                 "kind": {
                   "type": "string",
-                  "description": "View represented by this artifact.",
-                  "enum": [
-                    "product-architecture",
-                    "project-architecture",
-                    "technical-architecture",
-                    "prototype"
-                  ]
+                  "description": "Stable non-empty deliverable identifier, unique within this proposal. Use prototype only for the existing prototype stage."
                 },
                 "member_id": {
                   "type": "string",
@@ -224,7 +487,7 @@
                 },
                 "title": {
                   "type": "string",
-                  "description": "Readable title for the user."
+                  "description": "User-language title identifying the deliverable or diagram view."
                 },
                 "html": {
                   "type": "string",

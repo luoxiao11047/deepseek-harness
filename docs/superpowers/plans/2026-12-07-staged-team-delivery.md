@@ -14,7 +14,7 @@ English | [中文](2026-12-07-staged-team-delivery.zh.md)
 
 ## Global constraints
 
-- Work in `D:/Code/dsh-team` on the existing `codex/role-team-collaboration` branch; preserve its dirty baseline and private runtime.
+- Work in the selected repository checkout on the existing `codex/role-team-collaboration` branch; preserve its dirty baseline and private runtime.
 - Use Node 24.22.3 from CodexPrimaryRuntime; retain the isolated local home and port 3185.
 - Capability edits stay within the approved team service files, team tool entry and generated known-event list. Do not change loop, model routing, existing permissions, skills, MCP or sandbox policy.
 - Architecture and prototype planning generate serialized deliverables without new filesystem or command tools. Boss remains the actual dispatcher.
