@@ -33,7 +33,7 @@ it('recovers budget metadata through the SessionData request-header state defini
     { type: 'request/header', seq: SessionSeq(2), time: 3, data: { header, reason: 'initial' } },
   ])
   expect(session.requestHeader()).toEqual(header)
-  expect(session.readonlyView().evaluateState(requestHeaderStateDefinition)).toEqual(header)
+  expect(session.readonlyView().getState(requestHeaderStateDefinition.key)?.value).toEqual(header)
   const held = session.requestHeader()
   session.append('request/header', { header: { config: CONFIG, contextBudget: { contextWindow: 16000 } }, reason: 'change' })
   expect(session.requestHeader()?.contextBudget).toEqual({ contextWindow: 16000 })

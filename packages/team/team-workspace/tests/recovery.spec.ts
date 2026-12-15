@@ -8,7 +8,7 @@ import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import * as Jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
 import Subagents from '@deepseek-ai/dsh-subagent'
@@ -311,10 +311,7 @@ describe('role team recovery', () => {
     const after = ctx.teamWorkspace.getState(root)
     await expect(ctx.teamWorkspace.configure(root, { expectedRevision: after.revision, ...updated }))
       .rejects.toMatchObject({ code: 'TEAM_WORKSPACE_MEMBER_STARTED' })
-    const checkpoint = ctx.sessionProjections.checkpoint(root.session).teamWorkspace!
-    const { snapshot } = ctx.sessionProjections.restore({ teamWorkspace: { ...checkpoint, ver: 5, val: {} } },
-      root.session.snapshotEvents(), SessionLogOffset(0), root.session.header, root.session.firstLiveSeq)
-    expect(snapshot.values.teamWorkspace).toEqual(after)
+    expect(ctx.sessionProjections.getProjections(root.session, ['teamWorkspace']).values.teamWorkspace).toEqual(after)
     await ctx.sessions.flush(root.session)
     await close(ctx)
 
@@ -514,7 +511,6 @@ describe('role team recovery', () => {
     const receipt = await dispatchAndSettle(ctx, root, request)
     await ctx.agentTeams.updateTask(root, { taskId: receipt.taskId, action: 'complete',
       expectedRevision: ctx.agentTeams.getTask(root, receipt.taskId).revision })
-    const checkpoint = ctx.sessionProjections.checkpoint(root.session)
     const initial = ctx.teamWorkspace.getState(root)
     const controller = new AbortController()
     const flush = ctx.sessions.flush.bind(ctx.sessions)
@@ -541,9 +537,7 @@ describe('role team recovery', () => {
       expect(seen).toEqual(trigger === 'notification failure' ? ['workspace-team/process-prepared', 'workspace-team/process'] : ['workspace-team/process-prepared'])
     } finally { spy.mockRestore() }
     const state = ctx.teamWorkspace.getState(root)
-    const replay = ctx.sessionProjections.restore(checkpoint, root.session.snapshotEvents(), SessionLogOffset(0),
-      root.session.header, root.session.firstLiveSeq)
-    expect(replay.snapshot.values.teamWorkspace).toEqual(state)
+    expect(ctx.sessionProjections.getProjections(root.session, ['teamWorkspace']).values.teamWorkspace).toEqual(state)
     if (trigger === 'notification failure') {
       expect(state.workflow?.status).toBe('completed')
       return
@@ -727,7 +721,6 @@ describe('role team recovery', () => {
     const root = await ctx.agentLoop.create(SessionId('activity-review'), { provider: 'mock', model: 'lead' })
     const alice = member('alice')
     const config = await ctx.teamWorkspace.configure(root, { expectedRevision: 0, enabled: true, members: [alice] })
-    const priorCheckpoint = ctx.sessionProjections.checkpoint(root.session)
     const proposed = await ctx.teamWorkspace.proposeWorkflow(root, { expectedRevision: config.revision, id: 'report',
       version: 1, name: 'Report', graph: { nodes: [{ id: 'start', kind: 'start', name: 'Start' },
         { id: 'work', kind: 'agent', name: 'Deliver report', reviewRequired: true }, { id: 'end', kind: 'end', name: 'End' }],
@@ -743,11 +736,7 @@ describe('role team recovery', () => {
     const done = await ctx.agentTeams.updateTask(root, { taskId: receipt.taskId, expectedRevision: 2, action: 'complete' })
     const pending = await ctx.teamWorkspace.advanceWorkflow(root, { instanceId, attempt: 1,
       expectedRevision: ctx.teamWorkspace.getState(root).revision })
-    for (const checkpoint of [priorCheckpoint, ctx.sessionProjections.checkpoint(root.session)]) {
-      const replay = ctx.sessionProjections.restore(checkpoint, root.session.snapshotEvents(), SessionLogOffset(0),
-        root.session.header, root.session.firstLiveSeq)
-      expect(replay.snapshot.values.teamWorkspace).toEqual(pending)
-    }
+    expect(ctx.sessionProjections.getProjections(root.session, ['teamWorkspace']).values.teamWorkspace).toEqual(pending)
     expect(pending.workflow?.nodes[1]).toMatchObject({ status: 'ready', evidence: 'Acknowledged',
       reviewTasks: [{ taskId: receipt.taskId, revision: done.revision }] })
     expect(pending.workflow?.nodes[2]?.status).toBe('waiting')

@@ -1335,7 +1335,7 @@ export class TeamWorkspaceService extends TypertRemoteService {
       const existing = child !== undefined
       if (!existing) {
         const provider = this.ctx.subagents.getProvider(this.provider)
-        if (!provider?.prepareContinuable || !provider.capabilities.agentOptions)
+        if (provider?.continuable !== true || !provider.capabilities.agentOptions)
           reject(
             'Team provider must support continuable children with model selection',
             'PROVIDER_UNAVAILABLE',
